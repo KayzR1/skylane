@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@deck.gl/core": "^9.4.2",
-    "@deck.gl/geo-layers": "^9.4.2",
     "@deck.gl/layers": "^9.4.2",
     "@deck.gl/react": "^9.4.2",
     "@math.gl/core": "^4.1.1",

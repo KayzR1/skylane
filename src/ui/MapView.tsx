@@ -8,7 +8,6 @@
  */
 import { COORDINATE_SYSTEM, type PickingInfo } from '@deck.gl/core';
 import { Matrix4 } from '@math.gl/core';
-import { TripsLayer } from '@deck.gl/geo-layers';
 import { LineLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import DeckGL from '@deck.gl/react';
 import * as maplibregl from 'maplibre-gl';
@@ -21,6 +20,7 @@ import type { DeckGLRef } from '@deck.gl/react';
 import { Map } from 'react-map-gl/maplibre';
 import type { SelectedInfo } from '../worker/protocol';
 import type { SimClient, WorldInfo } from './simClient';
+import { FadingTrailLayer } from './FadingTrailLayer';
 import { TRAIL_SECONDS } from './trails';
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -125,14 +125,13 @@ export function MapView({ client, selected, onSelect, altScale, onFps }: Props) 
 
     if (client.trailData) {
       layers.push(
-        new TripsLayer({
+        new FadingTrailLayer({
           id: 'trails',
           ...coordProps,
           data: client.trailData,
           _pathType: 'open',
           currentTime: frame.simTime,
           trailLength: TRAIL_SECONDS,
-          fadeTrail: true,
           widthUnits: 'pixels',
           getWidth: 2,
           opacity: 0.7,

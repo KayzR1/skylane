@@ -3,7 +3,7 @@
  *
  * Each agent has a fixed-size ring buffer of (position, sim-time) samples.
  * On every snapshot we append a sample (at most one per SAMPLE_DT of sim time)
- * and rebuild a flat, binary path buffer for deck.gl's TripsLayer, which fades
+ * and rebuild a flat, binary path buffer for the FadingTrailLayer, which fades
  * the tail using the per-vertex timestamps — no per-frame CPU work needed.
  */
 import { PROFILES } from '../sim/profiles';
@@ -13,7 +13,7 @@ import type { Snapshot } from '../worker/protocol';
 const N = 48;
 /** Minimum sim seconds between samples. */
 export const SAMPLE_DT = 2.5;
-/** Visible trail length in sim seconds (TripsLayer `trailLength`). */
+/** Visible trail length in sim seconds (FadingTrailLayer `trailLength`). */
 export const TRAIL_SECONDS = 120;
 /** Don't record a new point unless the agent moved at least this far (m). */
 const MIN_MOVE = 0.5;
@@ -87,7 +87,7 @@ export class Trails {
   }
 
   /**
-   * Flatten all trails into a TripsLayer binary data object. Each path is the
+   * Flatten all trails into a FadingTrailLayer binary data object. Each path is the
    * agent's history followed by its latest snapshot position, so the trail
    * always reaches the drone.
    */
