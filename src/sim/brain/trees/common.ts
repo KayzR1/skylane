@@ -4,7 +4,7 @@
  */
 import { Flag } from '../../state';
 import type { AgentCtx } from '../../world';
-import type { BehaviorTree } from '../behaviorTree';
+import { Action, type BehaviorTree, Status } from '../behaviorTree';
 
 /** Everything the engine needs from a brain type. */
 export type BrainModule = {
@@ -86,4 +86,20 @@ export function hasFlag(ctx: AgentCtx, f: number): boolean {
 export function setFlag(ctx: AgentCtx, f: number, on: boolean): void {
   if (on) ctx.s.flags[ctx.i] |= f;
   else ctx.s.flags[ctx.i] &= ~f;
+}
+
+/** Vertical descent onto the current target's x/y; marks the agent grounded on touchdown. */
+export function land(): Action {
+  return new Action('Land', {
+    enter(ctx) {
+      ctx.s.target[3 * ctx.i + 2] = 0;
+      ctx.s.targetSpeed[ctx.i] = 1; // only small horizontal corrections
+    },
+    tick(ctx) {
+      if (ctx.s.pos[3 * ctx.i + 2] > 0.2) return Status.Running;
+      ctx.s.setVec(ctx.s.vel, ctx.i, 0, 0, 0);
+      setFlag(ctx, Flag.Grounded, true);
+      return Status.Success;
+    },
+  });
 }

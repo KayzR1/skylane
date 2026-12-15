@@ -26,6 +26,9 @@ export const Flag = {
  */
 export const BT_MEM_SLOTS = 16;
 
+/** Floats of brain-specific scratch space per agent (see `AgentState.blackboard`). */
+export const BLACKBOARD_SLOTS = 4;
+
 export class AgentState {
   readonly capacity: number;
 
@@ -68,6 +71,13 @@ export class AgentState {
   readonly timer: Float64Array;
   /** Completed sorties since spawn. */
   readonly sorties: Uint32Array;
+  /** Where the agent returns to when not using a depot (e.g. a launch site). */
+  readonly homePos: Float32Array;
+  /**
+   * Small per-agent scratchpad for brain-specific scalars (BLACKBOARD_SLOTS
+   * floats each), e.g. an orbit radius. Each brain documents its own layout.
+   */
+  readonly blackboard: Float32Array;
 
   constructor(capacity: number) {
     this.capacity = capacity;
@@ -89,6 +99,8 @@ export class AgentState {
     this.cruiseAlt = new Float32Array(capacity);
     this.timer = new Float64Array(capacity);
     this.sorties = new Uint32Array(capacity);
+    this.homePos = new Float32Array(capacity * 3);
+    this.blackboard = new Float32Array(capacity * BLACKBOARD_SLOTS);
   }
 
   /** Zero every attribute of slot i (used before respawning into it). */
@@ -106,7 +118,8 @@ export class AgentState {
     this.cruiseAlt[i] = 0;
     this.timer[i] = 0;
     this.sorties[i] = 0;
-    for (const v of [this.pos, this.vel, this.target, this.desiredVel, this.objective]) {
+    this.blackboard.fill(0, i * BLACKBOARD_SLOTS, (i + 1) * BLACKBOARD_SLOTS);
+    for (const v of [this.pos, this.vel, this.target, this.desiredVel, this.objective, this.homePos]) {
       v[3 * i] = v[3 * i + 1] = v[3 * i + 2] = 0;
     }
   }

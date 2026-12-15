@@ -28,6 +28,7 @@ import {
   batteryFrac,
   hasFlag,
   horizDistToTarget,
+  land,
   nearestDepot,
   pickObjective,
   setFlag,
@@ -55,21 +56,6 @@ function returnToDepot(): Action {
       ctx.s.targetSpeed[ctx.i] = ctx.profile.mission.cruiseSpeed;
     },
     tick: (ctx) => (horizDistToTarget(ctx) < ARRIVE_TOL ? Status.Success : Status.Running),
-  });
-}
-
-function land(): Action {
-  return new Action('Land', {
-    enter(ctx) {
-      ctx.s.target[3 * ctx.i + 2] = 0;
-      ctx.s.targetSpeed[ctx.i] = 1; // only small horizontal corrections
-    },
-    tick(ctx) {
-      if (ctx.s.pos[3 * ctx.i + 2] > 0.2) return Status.Running;
-      ctx.s.setVec(ctx.s.vel, ctx.i, 0, 0, 0);
-      setFlag(ctx, Flag.Grounded, true);
-      return Status.Success;
-    },
   });
 }
 

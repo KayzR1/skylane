@@ -19,7 +19,8 @@ export type BrainKind =
   | 'inspection'
   | 'survey'
   | 'hobbyist'
-  | 'heli';
+  | 'heli'
+  | 'rogue';
 export type PlannerKind = 'direct' | 'orca';
 
 export type DroneProfile = {
@@ -73,6 +74,12 @@ export type DroneProfile = {
   priority: number;
   /** Participates in cooperative deconfliction (beacons/mesh/ORCA). */
   cooperative: boolean;
+  /**
+   * Ground-truth intent: a hostile agent deliberately violates airspace rules.
+   * Other agents never read this (they must infer intent from what they sense);
+   * it exists for the UI, metrics and scenario configuration.
+   */
+  hostile: boolean;
   /**
    * Mission parameters consumed by the brain tree. Kept as data so variants
    * (e.g. a "heavy delivery" profile) need no new code.
@@ -129,6 +136,7 @@ export const PROFILES: readonly DroneProfile[] = [
     personality: { safetyMargin: 150, reactionHorizonSec: 30, climbVsTurnBias: 0.3, patience: 0.2 },
     priority: 100,
     cooperative: true,
+    hostile: false,
     mission: { cruiseAltMin: 250, cruiseAltMax: 350, cruiseSpeed: 60, workAlt: 0, dwellSec: 300, reserveFrac: 0.25, turnaroundSec: 900, operatingRadius: 40_000 },
     visual: { color: [255, 70, 70], icon: 'helicopter', trailStyle: 'long' },
   },
@@ -152,6 +160,7 @@ export const PROFILES: readonly DroneProfile[] = [
     personality: { safetyMargin: 40, reactionHorizonSec: 12, climbVsTurnBias: 0.5, patience: 0.3 },
     priority: 80,
     cooperative: true,
+    hostile: false,
     mission: { cruiseAltMin: 90, cruiseAltMax: 120, cruiseSpeed: 28, workAlt: 10, dwellSec: 10, reserveFrac: 0.25, turnaroundSec: 120, operatingRadius: 30_000 },
     visual: { color: [255, 255, 255], icon: 'cross', trailStyle: 'smooth' },
   },
@@ -175,6 +184,7 @@ export const PROFILES: readonly DroneProfile[] = [
     personality: { safetyMargin: 30, reactionHorizonSec: 10, climbVsTurnBias: 0.4, patience: 0.5 },
     priority: 70,
     cooperative: true,
+    hostile: false,
     mission: { cruiseAltMin: 40, cruiseAltMax: 80, cruiseSpeed: 12, workAlt: 30, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 300, operatingRadius: 30_000 },
     visual: { color: [255, 160, 0], icon: 'search', trailStyle: 'long' },
   },
@@ -198,6 +208,7 @@ export const PROFILES: readonly DroneProfile[] = [
     personality: { safetyMargin: 20, reactionHorizonSec: 8, climbVsTurnBias: 0.6, patience: 0.8 },
     priority: 50,
     cooperative: true,
+    hostile: false,
     mission: { cruiseAltMin: 40, cruiseAltMax: 60, cruiseSpeed: 10, workAlt: 25, dwellSec: 120, reserveFrac: 0.25, turnaroundSec: 600, operatingRadius: 30_000 },
     visual: { color: [170, 120, 255], icon: 'eye', trailStyle: 'jittery' },
   },
@@ -221,6 +232,7 @@ export const PROFILES: readonly DroneProfile[] = [
     personality: { safetyMargin: 50, reactionHorizonSec: 15, climbVsTurnBias: 0.7, patience: 0.6 },
     priority: 40,
     cooperative: true,
+    hostile: false,
     mission: { cruiseAltMin: 100, cruiseAltMax: 120, cruiseSpeed: 20, workAlt: 110, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 900, operatingRadius: 30_000 },
     visual: { color: [80, 220, 120], icon: 'plane', trailStyle: 'long' },
   },
@@ -244,6 +256,7 @@ export const PROFILES: readonly DroneProfile[] = [
     personality: { safetyMargin: 25, reactionHorizonSec: 8, climbVsTurnBias: 0.5, patience: 0.5 },
     priority: 30,
     cooperative: true,
+    hostile: false,
     mission: { cruiseAltMin: 60, cruiseAltMax: 120, cruiseSpeed: 22, workAlt: 15, dwellSec: 3, reserveFrac: 0.2, turnaroundSec: 60, operatingRadius: 30_000 },
     visual: { color: [56, 189, 248], icon: 'package', trailStyle: 'smooth' },
   },
@@ -267,8 +280,35 @@ export const PROFILES: readonly DroneProfile[] = [
     personality: { safetyMargin: 0, reactionHorizonSec: 0, climbVsTurnBias: 0.5, patience: 0 },
     priority: 10,
     cooperative: false,
+    hostile: false,
     mission: { cruiseAltMin: 20, cruiseAltMax: 120, cruiseSpeed: 10, workAlt: 50, dwellSec: 60, reserveFrac: 0.2, turnaroundSec: 1800, operatingRadius: 30_000 },
     visual: { color: [250, 204, 21], icon: 'gamepad', trailStyle: 'jittery' },
+  },
+  {
+    id: 'rogue',
+    name: 'Rogue intruder (hostile, non-cooperative)',
+    airframe: {
+      kind: 'multirotor',
+      maxSpeed: 22,
+      minSpeed: 0,
+      maxAccel: 6,
+      maxTurnRate: 150 * deg,
+      minTurnRadius: 0,
+      maxClimbRate: 6,
+      batteryWh: 120,
+      drainModel: { baseW: 180, perMpsW: 6 },
+    },
+    // No transponder or mesh; it may carry a camera but does not deconflict.
+    sensors: { radarRange: 0, posNoiseStd: 5, detectProb: 0, hasBeacon: false, beaconRateHz: 0, meshRadio: false },
+    brain: 'rogue',
+    planner: 'direct', // never yields
+    personality: { safetyMargin: 0, reactionHorizonSec: 0, climbVsTurnBias: 0.5, patience: 0 },
+    priority: 0,
+    cooperative: false,
+    hostile: true,
+    // cruise band deliberately straddles the 120 m (400 ft) legal ceiling
+    mission: { cruiseAltMin: 30, cruiseAltMax: 180, cruiseSpeed: 18, workAlt: 60, dwellSec: 240, reserveFrac: 0.3, turnaroundSec: 600, operatingRadius: 30_000 },
+    visual: { color: [236, 72, 153], icon: 'warning', trailStyle: 'jittery' },
   },
 ];
 
@@ -286,8 +326,16 @@ export function profileIndex(id: string): number {
 /** Relative spawn weights keyed by profile id. Missing ids spawn with weight 0. */
 export type SpawnMix = Partial<Record<string, number>>;
 
-/** Weekend 1: only delivery drones have a working brain. */
-export const DEFAULT_SPAWN_MIX: SpawnMix = { delivery: 1.0 };
+/** Default share of hostile (rogue) agents in the population. */
+export const DEFAULT_HOSTILE_FRACTION = 0.05;
+
+/** Delivery traffic with a minority of rogue intruders. */
+export function makeSpawnMix(hostileFraction: number): SpawnMix {
+  const h = Math.max(0, Math.min(1, hostileFraction));
+  return { delivery: 1 - h, rogue: h };
+}
+
+export const DEFAULT_SPAWN_MIX: SpawnMix = makeSpawnMix(DEFAULT_HOSTILE_FRACTION);
 
 /** Convert a SpawnMix into a weight array aligned with PROFILES. */
 export function spawnWeights(mix: SpawnMix): Float64Array {
