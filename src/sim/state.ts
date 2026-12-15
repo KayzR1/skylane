@@ -10,6 +10,7 @@
  * Vector quantities are packed xyz (ENU metres: x = east, y = north, z = up),
  * so agent i's position is pos[3i], pos[3i+1], pos[3i+2].
  */
+import { TrackTable } from './brain/tracks';
 
 /** Bit flags stored in `AgentState.flags`. */
 export const Flag = {
@@ -78,6 +79,8 @@ export class AgentState {
    * floats each), e.g. an orbit radius. Each brain documents its own layout.
    */
   readonly blackboard: Float32Array;
+  /** Each agent's believed picture of nearby traffic (see worldModel.ts). */
+  readonly tracks: TrackTable;
 
   constructor(capacity: number) {
     this.capacity = capacity;
@@ -101,6 +104,7 @@ export class AgentState {
     this.sorties = new Uint32Array(capacity);
     this.homePos = new Float32Array(capacity * 3);
     this.blackboard = new Float32Array(capacity * BLACKBOARD_SLOTS);
+    this.tracks = new TrackTable(capacity);
   }
 
   /** Zero every attribute of slot i (used before respawning into it). */
@@ -119,6 +123,7 @@ export class AgentState {
     this.timer[i] = 0;
     this.sorties[i] = 0;
     this.blackboard.fill(0, i * BLACKBOARD_SLOTS, (i + 1) * BLACKBOARD_SLOTS);
+    this.tracks.clearAgent(i);
     for (const v of [this.pos, this.vel, this.target, this.desiredVel, this.objective, this.homePos]) {
       v[3 * i] = v[3 * i + 1] = v[3 * i + 2] = 0;
     }

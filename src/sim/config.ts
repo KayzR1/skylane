@@ -29,7 +29,7 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   sensorNoiseMult: 1,
   packetLoss: 0.05,
   beaconLatencySec: 0.2,
-  beaconRange: 1500,
+  beaconRange: 1000, // typical Remote ID broadcast reach
   malfunctionRate: 0.02,
   trackTimeoutSec: 4,
   kfAccelStd: 2,

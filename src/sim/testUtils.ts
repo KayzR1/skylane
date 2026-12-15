@@ -1,4 +1,5 @@
 /** Helpers for unit tests (not imported by app code). */
+import { DEFAULT_CONFIG } from './config';
 import { DURHAM_ORIGIN, LocalFrame } from './geo';
 import { PROFILES } from './profiles';
 import { Rng } from './rng';
@@ -13,6 +14,7 @@ export function makeCtx(capacity = 4, seed = 1, profileIdx = 0): AgentCtx {
     frame: new LocalFrame(DURHAM_ORIGIN),
     depots: [{ name: 'A', lat: 0, lon: 0, x: 0, y: 0 }],
     rng: new Rng(seed),
+    config: { ...DEFAULT_CONFIG },
   };
   return { s: new AgentState(capacity), i: 0, profile: PROFILES[profileIdx], world };
 }

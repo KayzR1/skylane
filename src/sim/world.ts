@@ -2,6 +2,7 @@
  * Shared, read-mostly world context handed to every brain module, plus the
  * per-agent context object the pipeline passes around.
  */
+import type { SimConfig } from './config';
 import type { LocalFrame } from './geo';
 import type { DroneProfile } from './profiles';
 import type { Rng } from './rng';
@@ -28,6 +29,8 @@ export type World = {
   readonly depots: readonly Depot[];
   /** Single seeded RNG; agents draw from it in deterministic index order. */
   readonly rng: Rng;
+  /** Environment / chaos parameters (mutable at runtime). */
+  config: SimConfig;
 };
 
 /**

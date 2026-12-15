@@ -98,6 +98,7 @@ export function land(): Action {
     tick(ctx) {
       if (ctx.s.pos[3 * ctx.i + 2] > 0.2) return Status.Running;
       ctx.s.setVec(ctx.s.vel, ctx.i, 0, 0, 0);
+      ctx.s.pos[3 * ctx.i + 2] = 0; // settle onto the pad
       setFlag(ctx, Flag.Grounded, true);
       return Status.Success;
     },

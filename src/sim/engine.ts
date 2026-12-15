@@ -13,6 +13,7 @@
  * the agent's profile: `BRAINS[profile.brain]`, `PLANNERS[profile.planner]`,
  * and `profile.airframe` in the controller.
  */
+import { DEFAULT_CONFIG, type SimConfig } from './config';
 import { DURHAM_ORIGIN, LocalFrame } from './geo';
 import { DEFAULT_SPAWN_MIX, PROFILES, type SpawnMix, spawnWeights } from './profiles';
 import { Rng } from './rng';
@@ -22,9 +23,10 @@ import type { AgentCtx, World } from './world';
 import type { BehaviorTree } from './brain/behaviorTree';
 import { controllerStep } from './brain/controller';
 import { PLANNERS } from './brain/planner';
-import { sense } from './brain/sensors';
+import { Perception } from './brain/perception';
+import { SensorSystem } from './brain/sensors';
 import { BRAINS } from './brain/trees';
-import { updateBelief } from './brain/worldModel';
+import { type TrackEventHook, updateBelief } from './brain/worldModel';
 
 export const SIM_DT = 0.1; // 10 Hz
 export const MAX_AGENTS = 2000;
@@ -36,6 +38,7 @@ export type EngineConfig = {
   capacity?: number;
   thinkEvery?: number;
   dt?: number;
+  config?: Partial<SimConfig>;
 };
 
 export type EngineStats = {
@@ -58,6 +61,10 @@ export class Engine {
   /** Highest slot index + 1 that may hold a live agent. */
   private highWater = 0;
   private readonly ctx: AgentCtx;
+  readonly sensors: SensorSystem;
+  private readonly perception = new Perception(128);
+  /** Evaluation hook for track creation/updates (set by metrics). */
+  trackHook?: TrackEventHook;
 
   constructor(cfg: EngineConfig) {
     const capacity = cfg.capacity ?? MAX_AGENTS;
@@ -71,7 +78,9 @@ export class Engine {
       frame,
       depots: buildDepots(frame),
       rng: new Rng(cfg.seed),
+      config: { ...DEFAULT_CONFIG, ...cfg.config },
     };
+    this.sensors = new SensorSystem(capacity);
     this.trees = PROFILES.map((p) => BRAINS[p.brain].buildTree());
     this.spawnW = spawnWeights(cfg.spawnMix ?? DEFAULT_SPAWN_MIX);
     this.ctx = { s: this.state, i: 0, profile: PROFILES[0], world: this.world };
@@ -114,6 +123,8 @@ export class Engine {
     s.profileId[i] = pid;
     s.uid[i] = this.nextUid++;
     const ctx = this.bind(i);
+    const rate = ctx.profile.sensors.beaconRateHz;
+    this.sensors.resetAgent(i, this.world.time, rate > 0 ? this.world.rng.range(0, 1 / rate) : 0);
     this.trees[pid].reset(ctx);
     BRAINS[ctx.profile.brain].spawn(ctx);
   }
@@ -123,15 +134,19 @@ export class Engine {
     const s = this.state;
     const w = this.world;
     const K = this.thinkEvery;
+    this.sensors.beginTick(s, this.highWater);
     for (let i = 0; i < this.highWater; i++) {
       if (!s.alive[i]) continue;
       const ctx = this.bind(i);
 
-      // sense → believe
-      updateBelief(ctx, sense(ctx));
+      // Beacons go out on their own schedule, every tick.
+      this.sensors.broadcast(ctx);
 
-      // think (staggered)
+      // sense → believe → think (staggered every K ticks)
       if ((w.tick + i) % K === 0) {
+        this.sensors.sense(ctx, this.perception);
+        const radarStd = ctx.profile.sensors.posNoiseStd * w.config.sensorNoiseMult;
+        updateBelief(ctx, s.tracks, this.perception, radarStd, this.trackHook);
         const before = s.sorties[i];
         this.trees[s.profileId[i]].tick(ctx);
         this.stats.sorties += s.sorties[i] - before;
