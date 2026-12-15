@@ -151,10 +151,10 @@ export function MapView({ client, selected, onSelect, altScale, onFps }: Props) 
           attributes: {
             getPosition: { value: frame.pos, size: 3 },
             getFillColor: { value: frame.colors, size: 4, normalized: true },
+            getRadius: { value: frame.radii, size: 1 },
           },
         },
         radiusUnits: 'pixels',
-        getRadius: 3.5,
         billboard: true,
         antialiasing: true,
         pickable: true,

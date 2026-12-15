@@ -51,20 +51,29 @@ function selectedInfo(e: Engine): SelectedInfo | null {
     uid: s.uid[i],
     profileId: s.profileId[i],
     typeName: p.name,
+    hostile: p.hostile,
+    cooperative: p.cooperative,
     btPath: e.btPath(i),
     batteryPct: (100 * s.battery[i]) / p.airframe.batteryWh,
     speed: s.speed(i),
     altitude: s.pos[3 * i + 2],
     headingDeg: ((s.heading[i] * 180) / Math.PI + 360) % 360,
     sorties: s.sorties[i],
-    homeDepot: (s.flags[i] & Flag.Returning ? '→ ' : '') + e.world.depots[s.home[i]].name,
+    homeDepot: p.hostile
+      ? (s.flags[i] & Flag.Returning ? '→ ' : '') + 'Concealed launch site'
+      : (s.flags[i] & Flag.Returning ? '→ ' : '') + e.world.depots[s.home[i]].name,
     target: [s.target[3 * i], s.target[3 * i + 1], s.target[3 * i + 2]],
   };
 }
 
+/** Profile index -> hostile, for fast counting. */
+const HOSTILE = PROFILES.map((p) => p.hostile);
+
 function postSnapshot(e: Engine) {
   const n = e.slotCount;
   const s = e.state;
+  let hostileCount = 0;
+  for (let i = 0; i < n; i++) if (s.alive[i] && HOSTILE[s.profileId[i]]) hostileCount++;
   const snap: Snapshot = {
     type: 'snapshot',
     epoch,
@@ -73,6 +82,7 @@ function postSnapshot(e: Engine) {
     running,
     slotCount: n,
     liveCount: e.count,
+    hostileCount,
     pos: s.pos.slice(0, n * 3),
     profileId: s.profileId.slice(0, n),
     alive: s.alive.slice(0, n),
@@ -122,7 +132,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
     case 'init':
     case 'reset':
       epoch++;
-      engine = new Engine({ seed: m.seed, count: m.count, spawnMix: m.type === 'init' ? m.spawnMix : undefined });
+      engine = new Engine({ seed: m.seed, count: m.count, spawnMix: m.spawnMix });
       selected = null;
       acc = 0;
       msPerTick = 0;

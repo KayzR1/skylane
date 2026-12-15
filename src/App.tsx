@@ -8,9 +8,10 @@ import { Hud } from './ui/Hud';
 import { InspectorPanel } from './ui/InspectorPanel';
 import { MapView } from './ui/MapView';
 import { SimClient } from './ui/simClient';
+import { DEFAULT_HOSTILE_FRACTION, makeSpawnMix } from './sim/profiles';
 import type { Snapshot } from './worker/protocol';
 
-/** Initial settings; `?seed=…&count=…` in the URL override them. */
+/** Initial settings; `?seed=…&count=…&hostile=…` (percent) in the URL override them. */
 function initialParams() {
   const q = new URLSearchParams(window.location.search);
   const num = (k: string, d: number) => {
@@ -20,6 +21,7 @@ function initialParams() {
   return {
     seed: num('seed', 1),
     count: Math.max(50, Math.min(2000, num('count', 200))),
+    hostilePct: Math.max(0, Math.min(30, num('hostile', Math.round(DEFAULT_HOSTILE_FRACTION * 100)))),
   };
 }
 
@@ -32,12 +34,13 @@ export default function App() {
   const [count, setCount] = useState(params.count);
   const [seed, setSeed] = useState(params.seed);
   const [altScale, setAltScale] = useState(1);
+  const [hostilePct, setHostilePct] = useState(params.hostilePct);
   const [fps, setFps] = useState(0);
 
   // One worker per mount (StrictMode mounts twice in dev; the cleanup handles it).
   useEffect(() => {
     const c = new SimClient();
-    c.send({ type: 'init', seed: params.seed, count: params.count });
+    c.send({ type: 'init', seed: params.seed, count: params.count, spawnMix: makeSpawnMix(params.hostilePct / 100) });
     c.send({ type: 'speed', value: 5 });
     const off = c.onSnapshot(setSnap);
     setClient(c);
@@ -80,6 +83,7 @@ export default function App() {
         count={count}
         seed={seed}
         altScale={altScale}
+        hostilePct={hostilePct}
         onPlayPause={playPause}
         onStep={() => client.send({ type: 'step' })}
         onSpeed={(v) => {
@@ -91,9 +95,13 @@ export default function App() {
           client.send({ type: 'count', value: v });
         }}
         onAltScale={setAltScale}
+        onHostilePct={(v) => {
+          setHostilePct(v);
+          client.send({ type: 'reset', seed, count, spawnMix: makeSpawnMix(v / 100) });
+        }}
         onReset={(s) => {
           setSeed(s);
-          client.send({ type: 'reset', seed: s, count });
+          client.send({ type: 'reset', seed: s, count, spawnMix: makeSpawnMix(hostilePct / 100) });
         }}
       />
       {snap?.selected && <InspectorPanel info={snap.selected} onClose={() => select(null)} />}

@@ -5,7 +5,7 @@ import type { SpawnMix } from '../sim/profiles';
 
 export type ToWorker =
   | { type: 'init'; seed: number; count: number; spawnMix?: SpawnMix }
-  | { type: 'reset'; seed: number; count: number }
+  | { type: 'reset'; seed: number; count: number; spawnMix?: SpawnMix }
   | { type: 'play' }
   | { type: 'pause' }
   | { type: 'step' }
@@ -22,6 +22,8 @@ export type SelectedInfo = {
   uid: number;
   profileId: number;
   typeName: string;
+  hostile: boolean;
+  cooperative: boolean;
   btPath: string;
   batteryPct: number;
   speed: number;
@@ -43,6 +45,8 @@ export type Snapshot = {
   /** Agents occupy slots [0, slotCount). */
   slotCount: number;
   liveCount: number;
+  /** Live agents whose profile is hostile. */
+  hostileCount: number;
   /** slotCount*3 ENU metres (transferred). */
   pos: Float32Array;
   /** slotCount (transferred). */

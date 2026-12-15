@@ -19,6 +19,7 @@ export function InspectorPanel({ info, onClose }: { info: SelectedInfo; onClose:
         <div>
           <div className="name">Drone #{info.uid}</div>
           <div className="sub">{info.typeName}</div>
+          {info.hostile && <div className="badge hostile">HOSTILE · no Remote ID</div>}
         </div>
         <button className="close" onClick={onClose} aria-label="Close inspector">
           ×
@@ -51,6 +52,8 @@ export function InspectorPanel({ info, onClose }: { info: SelectedInfo; onClose:
         <dd>{info.altitude.toFixed(1)} m</dd>
         <dt>Heading</dt>
         <dd>{info.headingDeg.toFixed(0)}°</dd>
+        <dt>Cooperative</dt>
+        <dd>{info.cooperative ? 'yes' : 'no'}</dd>
         <dt>Home</dt>
         <dd>{info.homeDepot}</dd>
         <dt>Sorties</dt>

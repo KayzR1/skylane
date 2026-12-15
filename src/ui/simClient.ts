@@ -11,6 +11,10 @@ import { PROFILES } from '../sim/profiles';
 import type { DepotInfo, FromWorker, Snapshot, ToWorker } from '../worker/protocol';
 import { type TrailData, Trails } from './trails';
 
+/** Point sizes in pixels. */
+const DRONE_RADIUS = 3.5;
+const HOSTILE_RADIUS = 5.5;
+
 export type WorldInfo = { origin: { lat: number; lon: number }; depots: DepotInfo[] };
 
 export type RenderFrame = {
@@ -20,6 +24,8 @@ export type RenderFrame = {
   pos: Float32Array;
   /** slotCount*4 RGBA (alpha 0 for empty slots). */
   colors: Uint8Array;
+  /** slotCount point radii in pixels (hostile agents are drawn larger). */
+  radii: Float32Array;
   slotCount: number;
 };
 
@@ -34,6 +40,7 @@ export class SimClient {
   private arrival = 0;
   private interval = 100; // ms, EMA of time between sim-advancing snapshots
   private colors = new Uint8Array(0);
+  private radii = new Float32Array(0);
   private interp = new Float32Array(0);
   private readonly trails = new Trails(MAX_AGENTS);
   private readonly snapListeners = new Set<(s: Snapshot) => void>();
@@ -96,13 +103,17 @@ export class SimClient {
 
   private updateColors(s: Snapshot): void {
     const n = s.slotCount;
-    if (this.colors.length !== n * 4) this.colors = new Uint8Array(n * 4);
+    if (this.colors.length !== n * 4) {
+      this.colors = new Uint8Array(n * 4);
+      this.radii = new Float32Array(n);
+    }
     for (let i = 0; i < n; i++) {
       const [r, g, b] = PROFILES[s.profileId[i]].visual.color;
       this.colors[4 * i] = r;
       this.colors[4 * i + 1] = g;
       this.colors[4 * i + 2] = b;
       this.colors[4 * i + 3] = s.alive[i] ? 255 : 0;
+      this.radii[i] = PROFILES[s.profileId[i]].hostile ? HOSTILE_RADIUS : DRONE_RADIUS;
     }
   }
 
@@ -117,7 +128,7 @@ export class SimClient {
     const alpha = prev && cur.running ? Math.min(1, (now - this.arrival) / this.interval) : 1;
     if (!prev || alpha >= 1) {
       this.interp.set(cur.pos);
-      return { simTime: cur.simTime, pos: this.interp, colors: this.colors, slotCount: n };
+      return { simTime: cur.simTime, pos: this.interp, colors: this.colors, radii: this.radii, slotCount: n };
     }
     const a = cur.pos;
     const b = prev.pos;
@@ -137,6 +148,7 @@ export class SimClient {
       simTime: prev.simTime + (cur.simTime - prev.simTime) * alpha,
       pos: this.interp,
       colors: this.colors,
+      radii: this.radii,
       slotCount: n,
     };
   }

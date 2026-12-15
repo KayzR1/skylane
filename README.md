@@ -8,7 +8,8 @@ Everything runs client-side (simulation in a Web Worker, rendering with deck.gl 
 app deploys as a static site.
 
 > **Status: Weekend 1 — foundation.** The architecture is built for the full vision; one drone type
-> (package delivery) is implemented end-to-end. See the [Roadmap](#roadmap).
+> (package delivery) is implemented end-to-end, plus **hostile rogue intruders** that share the airspace.
+> See the [Roadmap](#roadmap).
 
 ## Running it
 
@@ -21,8 +22,9 @@ npm test           # unit tests (Vitest)
 npm run build      # type-check + production build into dist/
 ```
 
-URL parameters: `?seed=42&count=1000` reproduce a specific scenario.
-Controls: **Space** play/pause · speed 1–20× · 50–2000 drones · seed + reset · altitude exaggeration.
+URL parameters: `?seed=42&count=1000&hostile=10` reproduce a specific scenario (`hostile` is a percentage).
+Controls: **Space** play/pause · speed 1–20× · 50–2000 drones · hostile share 0–30% · seed + reset ·
+altitude exaggeration.
 Click a drone to open the inspector.
 
 ## How it works
@@ -69,6 +71,24 @@ Root (Selector)
 Drones launch from four depots (Downtown Durham, RTP, Chapel Hill, Raleigh) and deliver to random points
 within 30 km of Durham. They return to the nearest depot.
 
+### Hostile drones
+
+Real airspace includes drones that break the rules on purpose. By default **5%** of the population are
+*rogue intruders* (magenta, drawn larger). They have no Remote ID beacon and no mesh radio, take the
+lowest priority, and never yield. Their cruise altitudes straddle the 120 m legal ceiling.
+
+```
+Root (Selector)
+├── BatteryInterrupt (Sequence)   LowBattery? → Egress → Land → GoDark
+└── Incursion (Sequence)          Preflight → Launch (concealed site) → Ingress (zig-zag toward a depot
+                                  or arbitrary point) → Loiter (orbit it) → Egress → Land → GoDark
+```
+
+Each profile carries a ground-truth `hostile` flag that only the UI and metrics read. Other agents will
+have to *infer* a threat from what they sense: no beacon, erratic track, a loiter over a depot. That
+makes rogues the test case for the sensing, tracking and avoidance milestones. Rogues model airspace
+intrusion only; nothing in the sim attacks anything.
+
 ## Project layout
 
 ```
@@ -100,7 +120,8 @@ Source: GitHub Actions**.
 ## Roadmap
 
 - [x] **Weekend 1 — Foundation:** SoA engine in a Web Worker, composable profiles, BT runtime,
-  limit-respecting controller, delivery drones end-to-end, 3D map with trails, inspector, controls, CI/Pages.
+  limit-respecting controller, delivery drones end-to-end, hostile rogue intruders, 3D map with trails,
+  inspector, controls, CI/Pages.
 - [ ] **All seven drone types:** medical (urgent priority legs), search & rescue teams (sector
   assignment over mesh radio), inspection (orbit an asset), fixed-wing survey, non-cooperative hobbyists,
   and crewed air-ambulance helicopters.
@@ -111,5 +132,7 @@ Source: GitHub Actions**.
 - [ ] **Dubins paths** for fixed-wing aircraft that respect the minimum turn radius.
 - [ ] **Chaos sliders:** sensor noise, packet loss, GPS drift, and wind fields.
 - [ ] **Brain inspector:** live BT with node statuses, tracked neighbours, and planner velocity obstacles.
+- [ ] **Threat awareness:** detect non-cooperative tracks, classify likely-hostile behaviour (no beacon,
+  erratic path, loitering over depots), keep extra separation, and alert or hold depot operations.
 - [ ] **Metrics & benchmarks:** separation violations, near-misses, delivery latency, energy, and
   agents-vs-ms/tick scaling charts.

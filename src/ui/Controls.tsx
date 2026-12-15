@@ -9,11 +9,14 @@ type Props = {
   count: number;
   seed: number;
   altScale: number;
+  hostilePct: number;
   onPlayPause: () => void;
   onStep: () => void;
   onSpeed: (v: number) => void;
   onCount: (v: number) => void;
   onAltScale: (v: number) => void;
+  /** Changing the hostile share restarts the scenario with the current seed. */
+  onHostilePct: (v: number) => void;
   onReset: (seed: number) => void;
 };
 
@@ -45,6 +48,20 @@ export function Controls(p: Props) {
           Drones <b>{p.count}</b>
         </span>
         <input type="range" min={50} max={2000} step={50} value={p.count} onChange={(e) => p.onCount(+e.target.value)} />
+      </label>
+
+      <label title="Share of rogue intruders. Changing it restarts the scenario.">
+        <span>
+          Hostile drones <b>{p.hostilePct}%</b>
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={30}
+          step={1}
+          value={p.hostilePct}
+          onChange={(e) => p.onHostilePct(+e.target.value)}
+        />
       </label>
 
       <label>
