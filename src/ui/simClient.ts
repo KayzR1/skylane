@@ -29,6 +29,7 @@ export class SimClient {
   latest: Snapshot | null = null;
   trailData: TrailData | null = null;
 
+  private epoch = -1;
   private prev: Snapshot | null = null;
   private arrival = 0;
   private interval = 100; // ms, EMA of time between sim-advancing snapshots
@@ -64,6 +65,7 @@ export class SimClient {
 
   private receive(msg: FromWorker): void {
     if (msg.type === 'world') {
+      this.epoch = msg.epoch;
       this.world = { origin: msg.origin, depots: msg.depots };
       this.prev = null;
       this.latest = null;
@@ -71,9 +73,9 @@ export class SimClient {
       this.worldListeners.forEach((fn) => fn(this.world!));
       return;
     }
+    if (msg.epoch !== this.epoch) return; // stale message from before a reset
     const now = performance.now();
     const cur = this.latest;
-    if (cur && cur.epoch !== msg.epoch) return; // stale message from before a reset
     if (cur && msg.simTime === cur.simTime) {
       // Not a sim advance (e.g. selection changed while paused): just refresh.
       if (this.prev === cur) this.prev = msg;
