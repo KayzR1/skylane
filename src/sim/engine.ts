@@ -17,7 +17,7 @@ import { DEFAULT_CONFIG, type SimConfig } from './config';
 import { DURHAM_ORIGIN, LocalFrame } from './geo';
 import { DEFAULT_SPAWN_MIX, PROFILES, type SpawnMix, spawnWeights } from './profiles';
 import { Rng } from './rng';
-import { buildGeofences, buildHelipads } from './airspace';
+import { buildGeofences, buildHelipads, fenceAt } from './airspace';
 import { buildDepots } from './scenario';
 import { AgentState, Event, Flag, Malfunction } from './state';
 import type { AgentCtx, World } from './world';
@@ -186,6 +186,12 @@ export class Engine {
       // plan → act
       PLANNERS[ctx.profile.planner](ctx);
       controllerStep(ctx, w.dt);
+
+      // Airspace bookkeeping: which no-fly zone (if any) the agent is in.
+      const k3 = 3 * i;
+      const fence = s.pos[k3 + 2] > 1 ? fenceAt(w.fences, s.pos[k3], s.pos[k3 + 1]) : -1;
+      if (fence >= 0 && fence !== s.fenceIn[i]) s.events[i] |= Event.FenceEnter;
+      s.fenceIn[i] = fence;
 
       // Out of energy in the air: it falls. Count the impact and the failed
       // mission, then launch a fresh airframe in its slot.

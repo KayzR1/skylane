@@ -16,7 +16,7 @@ export type BrainModule = {
 };
 
 /** Agents park within this radius of a depot's centre, m. */
-const PAD_SPREAD = 60;
+const PAD_SPREAD = 150;
 
 export function nearestDepot(ctx: AgentCtx): number {
   const { s, i, world } = ctx;

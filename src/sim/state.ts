@@ -32,6 +32,7 @@ export const Event = {
   AvoidStart: 1 << 2,
   GroundImpact: 1 << 3,
   MalfunctionStart: 1 << 4,
+  FenceEnter: 1 << 5,
 } as const;
 
 /** AgentState.malfKind values. */

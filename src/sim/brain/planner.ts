@@ -30,6 +30,8 @@ const BRAKE_FRACTION = 0.5;
 const FENCE_LOOKAHEAD = 20;
 /** Speed factor while avoiding. */
 const AVOID_SLOWDOWN = 0.4;
+/** An avoidance episode ends this many ticks after the last predicted conflict. */
+const AVOID_HOLD_TICKS = 50;
 
 export function planDirect(ctx: AgentCtx): void {
   const { s, i, profile } = ctx;
@@ -103,8 +105,10 @@ export function avoidConflicts(ctx: AgentCtx): void {
   const pers = profile.personality;
   const cfg = world.config;
   const k = 3 * i;
+  // `avoiding` counts down after the last conflict, so one encounter that
+  // flickers in and out of the margin is a single manoeuvre.
   const wasAvoiding = s.avoiding[i];
-  s.avoiding[i] = 0;
+  if (wasAvoiding > 0) s.avoiding[i]--;
   const z = s.pos[k + 2];
   // Departures and arrivals below the en-route floor are not deconflicted here.
   if (z < cfg.sepMinAltitude) return;
@@ -151,7 +155,7 @@ export function avoidConflicts(ctx: AgentCtx): void {
   let dir = bestDz > 0 ? -1 : 1;
   if (dir < 0 && z < cfg.sepMinAltitude + 20) dir = 1;
   s.desiredVel[k + 2] = dir * profile.airframe.maxClimbRate * 0.8;
-  s.avoiding[i] = 1;
+  s.avoiding[i] = AVOID_HOLD_TICKS;
   if (!wasAvoiding) {
     s.events[i] |= Event.AvoidStart;
     s.statAvoid[i]++;

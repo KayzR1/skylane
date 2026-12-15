@@ -17,6 +17,8 @@ export type Depot = {
   /** ENU metres */
   x: number;
   y: number;
+  /** Sim time the depot's next launch slot opens (mutable; launches are spaced out). */
+  nextLaunch: number;
 };
 
 export type World = {

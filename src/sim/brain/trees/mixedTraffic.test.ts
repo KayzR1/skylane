@@ -104,7 +104,7 @@ describe('malfunctions', () => {
     expect(e.btPath(0)).toBe('Root > Malfunction > FailureMode > LostLink > ReturnHome');
     runUntil(e, () => e.btPath(0).endsWith('Recover'), 30_000);
     expect(s.pos[2]).toBe(0);
-    const depot = e.world.depots.some((d) => Math.hypot(d.x - s.pos[0], d.y - s.pos[1]) < 80);
+    const depot = e.world.depots.some((d) => Math.hypot(d.x - s.pos[0], d.y - s.pos[1]) < 200);
     expect(depot).toBe(true);
     const uid = s.uid[0];
     runUntil(e, () => s.uid[0] !== uid, 30_000);

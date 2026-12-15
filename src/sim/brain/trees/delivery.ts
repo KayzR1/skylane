@@ -9,8 +9,8 @@
  *   │   ├── Land
  *   │   └── Recharge
  *   └── Mission (Sequence)
- *       ├── Preflight     wait for launch slot
- *       ├── Takeoff       climb to a cruise altitude in [60, 120] m
+ *       ├── Preflight     wait until ready, then for the depot's launch slot
+ *       ├── Takeoff       climb to a cruise altitude in [60, 120] m, drifting outbound
  *       ├── Cruise        fly to the dropoff at cruise altitude
  *       ├── Descend       drop to the work altitude (15 m)
  *       ├── Drop          hover for the dwell time (3 s)
@@ -46,6 +46,10 @@ const ARRIVE_TOL = 5;
 const ALT_TOL = 1;
 /** Max random delay before an agent's first launch, s (staggers the start). */
 const INITIAL_LAUNCH_WINDOW = 120;
+/** Minimum spacing between launches from one depot, s. */
+const LAUNCH_INTERVAL = 3;
+/** Horizontal speed during the departure climb, as a fraction of cruise. */
+const DEPARTURE_SPEED = 0.35;
 
 const now = (ctx: AgentCtx) => ctx.world.time;
 
@@ -110,14 +114,23 @@ function buildTree(): BehaviorTree {
   ]);
 
   const mission = new Sequence('Mission', [
-    new Action('Preflight', (ctx) => (now(ctx) >= ctx.s.timer[ctx.i] ? Status.Success : Status.Running)),
+    new Action('Preflight', (ctx) => {
+      // Wait for our own ready time, then for the depot's next launch slot.
+      if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
+      const depot = ctx.world.depots[ctx.s.home[ctx.i]];
+      if (now(ctx) < depot.nextLaunch) return Status.Running;
+      depot.nextLaunch = now(ctx) + LAUNCH_INTERVAL;
+      return Status.Success;
+    }),
     new Action('Takeoff', {
       enter(ctx) {
         const { s, i, world, profile } = ctx;
         const m = profile.mission;
         s.cruiseAlt[i] = world.rng.range(m.cruiseAltMin, m.cruiseAltMax);
-        s.setVec(s.target, i, s.pos[3 * i], s.pos[3 * i + 1], s.cruiseAlt[i]);
-        s.targetSpeed[i] = 0;
+        // Departure climb: drift outbound toward the dropoff while climbing,
+        // so successive launches from one depot fan out instead of stacking.
+        s.setVec(s.target, i, s.objective[3 * i], s.objective[3 * i + 1], s.cruiseAlt[i]);
+        s.targetSpeed[i] = m.cruiseSpeed * DEPARTURE_SPEED;
         setFlag(ctx, Flag.Grounded, false);
         beginMission(ctx, idealRoute(ctx));
       },

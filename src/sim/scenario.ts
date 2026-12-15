@@ -15,6 +15,6 @@ export const DEPOT_SITES: readonly { name: string; lat: number; lon: number }[] 
 export function buildDepots(frame: LocalFrame): Depot[] {
   return DEPOT_SITES.map((d) => {
     const { e, n } = frame.toEnu({ lat: d.lat, lon: d.lon, alt: 0 });
-    return { ...d, x: e, y: n };
+    return { ...d, x: e, y: n, nextLaunch: 0 };
   });
 }

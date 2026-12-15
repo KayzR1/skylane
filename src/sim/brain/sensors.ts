@@ -33,7 +33,7 @@ export type SensorHooks = {
   /** A non-beacon aircraft `target` is within `observer`'s radar range. */
   radarInRange?: (observer: number, target: number) => void;
   /** A beacon packet was sent to one receiver; `lost` if dropped. */
-  beaconDelivery?: (lost: boolean) => void;
+  beaconDelivery?: (receiver: number, lost: boolean) => void;
 };
 
 const CAN_RECEIVE = PROFILES.map((p) => p.sensors.hasBeacon || p.sensors.meshRadio);
@@ -99,7 +99,7 @@ export class SensorSystem {
       const j = near[q];
       if (j === i || !CAN_RECEIVE[s.profileId[j]]) continue;
       const lost = world.rng.next() < cfg.packetLoss;
-      this.hooks.beaconDelivery?.(lost);
+      this.hooks.beaconDelivery?.(j, lost);
       if (lost) continue;
       // Inbox full: overwrite the oldest packet.
       let c = this.ibCount[j];
