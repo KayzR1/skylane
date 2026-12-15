@@ -1,0 +1,233 @@
+/**
+ * deck.gl scene over a MapLibre basemap.
+ *
+ * Agent geometry arrives in local ENU metres, so the agent layers use
+ * COORDINATE_SYSTEM.METER_OFFSETS anchored at the sim origin; no per-frame
+ * lat/lon conversion is needed. An optional `altScale` stretches the vertical
+ * axis via the layers' model matrix (1 = true altitude).
+ */
+import { COORDINATE_SYSTEM, type PickingInfo } from '@deck.gl/core';
+import { Matrix4 } from '@math.gl/core';
+import { TripsLayer } from '@deck.gl/geo-layers';
+import { LineLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
+import DeckGL from '@deck.gl/react';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+// MapLibre spawns its own tile worker from a sibling file. Vite's dependency
+// pre-bundling breaks that relative URL, so hand it an explicit asset URL.
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { DeckGLRef } from '@deck.gl/react';
+import { Map } from 'react-map-gl/maplibre';
+import type { SelectedInfo } from '../worker/protocol';
+import type { SimClient, WorldInfo } from './simClient';
+import { TRAIL_SECONDS } from './trails';
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
+
+const MAP_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
+
+const INITIAL_VIEW_STATE = {
+  longitude: -78.86,
+  latitude: 35.9,
+  zoom: 10.2,
+  pitch: 55,
+  bearing: -20,
+  maxPitch: 80,
+};
+
+type Props = {
+  client: SimClient;
+  selected: SelectedInfo | null;
+  onSelect: (slot: number | null) => void;
+  altScale: number;
+  /** Receives the measured render frame rate (~2 Hz). */
+  onFps?: (fps: number) => void;
+};
+
+export function MapView({ client, selected, onSelect, altScale, onFps }: Props) {
+  const [world, setWorld] = useState<WorldInfo | null>(client.world);
+  const [, setFrameNo] = useState(0);
+  const fpsRef = useRef({ frames: 0, since: performance.now() });
+  const deckRef = useRef<DeckGLRef>(null);
+
+  // Dev-only handle for debugging / automated UI checks.
+  useEffect(() => {
+    if (import.meta.env.DEV) (window as unknown as { skylaneDeck: unknown }).skylaneDeck = deckRef;
+  }, []);
+
+  useEffect(() => client.onWorld(setWorld), [client]);
+
+  // Drive rendering at display refresh rate.
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      setFrameNo((f) => f + 1);
+      const fr = fpsRef.current;
+      fr.frames++;
+      const now = performance.now();
+      if (now - fr.since > 500) {
+        onFps?.((fr.frames * 1000) / (now - fr.since));
+        fr.frames = 0;
+        fr.since = now;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [onFps]);
+
+  const origin = world?.origin;
+  const modelMatrix = useMemo(
+    () => new Matrix4().scale([1, 1, altScale]),
+    [altScale],
+  );
+
+  const frame = client.frame(performance.now());
+  const layers = [];
+
+  if (world) {
+    layers.push(
+      new ScatterplotLayer({
+        id: 'depots',
+        data: world.depots,
+        getPosition: (d) => [d.lon, d.lat, 0],
+        getRadius: 120,
+        radiusMinPixels: 6,
+        getFillColor: [255, 255, 255, 40],
+        getLineColor: [255, 255, 255, 200],
+        stroked: true,
+        lineWidthMinPixels: 1.5,
+      }),
+      new TextLayer({
+        id: 'depot-labels',
+        data: world.depots,
+        getPosition: (d) => [d.lon, d.lat, 0],
+        getText: (d) => d.name,
+        getSize: 12,
+        getColor: [226, 232, 240, 220],
+        getPixelOffset: [0, -18],
+        fontFamily: 'Inter, system-ui, sans-serif',
+        outlineWidth: 2,
+        outlineColor: [11, 16, 32, 255],
+        fontSettings: { sdf: true },
+        characterSet: 'auto',
+      }),
+    );
+  }
+
+  if (origin && frame) {
+    const coordProps = {
+      coordinateSystem: COORDINATE_SYSTEM.METER_OFFSETS,
+      coordinateOrigin: [origin.lon, origin.lat, 0] as [number, number, number],
+      modelMatrix,
+    };
+
+    if (client.trailData) {
+      layers.push(
+        new TripsLayer({
+          id: 'trails',
+          ...coordProps,
+          data: client.trailData,
+          _pathType: 'open',
+          currentTime: frame.simTime,
+          trailLength: TRAIL_SECONDS,
+          fadeTrail: true,
+          widthUnits: 'pixels',
+          getWidth: 2,
+          opacity: 0.7,
+          capRounded: true,
+          jointRounded: true,
+        }),
+      );
+    }
+
+    layers.push(
+      new ScatterplotLayer({
+        id: 'drones',
+        ...coordProps,
+        data: {
+          length: frame.slotCount,
+          attributes: {
+            getPosition: { value: frame.pos, size: 3 },
+            getFillColor: { value: frame.colors, size: 4 },
+          },
+        },
+        radiusUnits: 'pixels',
+        getRadius: 3.5,
+        billboard: true,
+        antialiasing: true,
+        pickable: true,
+        autoHighlight: true,
+        highlightColor: [255, 255, 255, 255],
+      }),
+    );
+
+    const sel = selected && selected.slot < frame.slotCount ? selected : null;
+    if (sel) {
+      const k = sel.slot * 3;
+      const p: [number, number, number] = [frame.pos[k], frame.pos[k + 1], frame.pos[k + 2]];
+      layers.push(
+        new LineLayer({
+          id: 'selected-lines',
+          ...coordProps,
+          data: [
+            { from: [p[0], p[1], 0], to: p, color: [255, 255, 255, 140] },
+            { from: p, to: sel.target, color: [56, 189, 248, 160] },
+          ],
+          getSourcePosition: (d) => d.from,
+          getTargetPosition: (d) => d.to,
+          getColor: (d) => d.color,
+          getWidth: 1.5,
+        }),
+        new ScatterplotLayer({
+          id: 'selected-ring',
+          ...coordProps,
+          data: [p],
+          getPosition: (d) => d,
+          radiusUnits: 'pixels',
+          getRadius: 10,
+          billboard: true,
+          filled: false,
+          stroked: true,
+          getLineColor: [255, 255, 255, 255],
+          lineWidthUnits: 'pixels',
+          getLineWidth: 2,
+        }),
+        new ScatterplotLayer({
+          id: 'selected-target',
+          ...coordProps,
+          data: [sel.target],
+          getPosition: (d) => d,
+          radiusUnits: 'pixels',
+          getRadius: 5,
+          billboard: true,
+          filled: false,
+          stroked: true,
+          getLineColor: [56, 189, 248, 255],
+          lineWidthUnits: 'pixels',
+          getLineWidth: 2,
+        }),
+      );
+    }
+  }
+
+  const onClick = (info: PickingInfo) => {
+    if (info.layer?.id === 'drones' && info.index >= 0) onSelect(info.index);
+    else onSelect(null);
+  };
+
+  return (
+    <DeckGL
+      ref={deckRef}
+      initialViewState={INITIAL_VIEW_STATE}
+      controller
+      layers={layers}
+      onClick={onClick}
+      pickingRadius={6}
+      getCursor={({ isHovering, isDragging }) => (isDragging ? 'grabbing' : isHovering ? 'pointer' : 'grab')}
+    >
+      <Map mapLib={maplibregl} mapStyle={MAP_STYLE} maxPitch={80} />
+    </DeckGL>
+  );
+}

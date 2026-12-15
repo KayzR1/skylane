@@ -8,6 +8,8 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
   plugins: [react()],
   worker: { format: 'es' },
+  // deck.gl and MapLibre are large; they're split into separate chunks already.
+  build: { chunkSizeWarningLimit: 1500 },
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
