@@ -26,7 +26,7 @@ export type TrailData = {
   attributes: {
     getPath: { value: Float32Array; size: 3 };
     getTimestamps: { value: Float32Array; size: 1 };
-    getColor: { value: Uint8Array; size: 4 };
+    getColor: { value: Uint8Array; size: 4; normalized: true };
   };
 };
 
@@ -141,7 +141,7 @@ export class Trails {
       attributes: {
         getPath: { value: pos, size: 3 },
         getTimestamps: { value: time, size: 1 },
-        getColor: { value: color, size: 4 },
+        getColor: { value: color, size: 4, normalized: true },
       },
     };
   }

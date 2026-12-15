@@ -150,7 +150,7 @@ export function MapView({ client, selected, onSelect, altScale, onFps }: Props) 
           length: frame.slotCount,
           attributes: {
             getPosition: { value: frame.pos, size: 3 },
-            getFillColor: { value: frame.colors, size: 4 },
+            getFillColor: { value: frame.colors, size: 4, normalized: true },
           },
         },
         radiusUnits: 'pixels',
