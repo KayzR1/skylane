@@ -34,12 +34,13 @@ export function nearestDepot(ctx: AgentCtx): number {
   return best;
 }
 
-/** Random landing pad around depot `k`, written into `target` (z = 0). */
+/** Random landing pad around depot `k`, written into `target` (z = 0); it becomes the agent's home. */
 export function setPadTarget(ctx: AgentCtx, k: number): void {
   const { s, i, world } = ctx;
   const d = world.depots[k];
   const [ox, oy] = world.rng.inDisc(PAD_SPREAD);
   s.setVec(s.target, i, d.x + ox, d.y + oy, 0);
+  s.setVec(s.homePos, i, d.x + ox, d.y + oy, 0);
 }
 
 /** Random objective within the profile's operating radius of the origin. */

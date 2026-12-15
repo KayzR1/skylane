@@ -1,12 +1,33 @@
 /**
- * "Brain inspector" for the selected drone. Weekend 1 shows identity, the
- * active behaviour-tree path and basic telemetry; later milestones add the
- * agent's belief state (tracked neighbours), planner constraints and logs.
+ * "Brain inspector" for the selected aircraft: identity, behaviour-tree path,
+ * sensors, malfunction state, personal stats, and its belief about nearby
+ * traffic (track table) next to the truth. On the map, the same tracks are
+ * drawn as ghost markers with 2σ ellipses and orange error lines.
  */
 import { PROFILES } from '../sim/profiles';
 import type { SelectedInfo } from '../worker/protocol';
 
-export function InspectorPanel({ info, onClose }: { info: SelectedInfo; onClose: () => void }) {
+const MALF_LABEL = { none: 'None', lostLink: 'Lost link', flyaway: 'Flyaway' } as const;
+
+function fmtClock(t: number): string {
+  const s = Math.max(0, Math.floor(t));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+type Props = {
+  info: SelectedInfo;
+  simTime: number;
+  onClose: () => void;
+  onInject: (kind: 'lostLink' | 'flyaway') => void;
+};
+
+export function InspectorPanel({ info, simTime, onClose, onInject }: Props) {
+  const malf = info.malfunction;
+  const tracks = [...info.tracks].sort((a, b) => (b.error ?? 0) - (a.error ?? 0));
+  const meanErr = (() => {
+    const e = info.tracks.filter((t) => t.error !== null).map((t) => t.error!);
+    return e.length ? e.reduce((x, y) => x + y, 0) / e.length : null;
+  })();
   const profile = PROFILES[info.profileId];
   const [r, g, b] = profile.visual.color;
   const parts = info.btPath.split(' > ');
@@ -20,6 +41,8 @@ export function InspectorPanel({ info, onClose }: { info: SelectedInfo; onClose:
           <div className="name">Drone #{info.uid}</div>
           <div className="sub">{info.typeName}</div>
           {info.hostile && <div className="badge hostile">HOSTILE · no Remote ID</div>}
+          {malf.active && <div className="badge malf">MALFUNCTION · {MALF_LABEL[malf.kind]}</div>}
+          {info.fence && <div className="badge fence">IN NO-FLY ZONE · {info.fence}</div>}
         </div>
         <button className="close" onClick={onClose} aria-label="Close inspector">
           ×
@@ -63,6 +86,94 @@ export function InspectorPanel({ info, onClose }: { info: SelectedInfo; onClose:
         <dt>Slot</dt>
         <dd>{info.slot}</dd>
       </dl>
+
+      <section>
+        <h4>Sensors</h4>
+        <dl>
+          <dt>Beacon</dt>
+          <dd className={info.hasBeacon ? 'on' : 'off'}>{info.hasBeacon ? `on · ${info.beaconRateHz} Hz` : 'off'}</dd>
+          <dt>Radar range</dt>
+          <dd>{info.radarRange > 0 ? `${info.radarRange} m` : '—'}</dd>
+          <dt>Avoiding</dt>
+          <dd className={info.avoiding ? 'warn' : ''}>{info.avoiding ? 'yes' : 'no'}</dd>
+        </dl>
+      </section>
+
+      <section>
+        <h4>Malfunction</h4>
+        <dl>
+          <dt>State</dt>
+          <dd className={malf.active ? 'warn' : ''}>
+            {malf.kind === 'none'
+              ? 'None scheduled'
+              : malf.active
+                ? `${MALF_LABEL[malf.kind]} · active`
+                : `${MALF_LABEL[malf.kind]} in ${fmtClock((malf.at ?? 0) - simTime)}`}
+          </dd>
+        </dl>
+        <div className="row inject">
+          <button onClick={() => onInject('lostLink')} disabled={malf.active} title="Force a lost-link failure now">
+            Lost link
+          </button>
+          <button onClick={() => onInject('flyaway')} disabled={malf.active} title="Force a flyaway now">
+            Flyaway
+          </button>
+        </div>
+      </section>
+
+      <section>
+        <h4>Personal stats</h4>
+        <dl>
+          <dt>Distance</dt>
+          <dd>{info.stats.distanceKm.toFixed(2)} km</dd>
+          <dt>Energy</dt>
+          <dd>{info.stats.energyWh.toFixed(1)} Wh</dd>
+          <dt>Missions</dt>
+          <dd>{info.stats.missions}</dd>
+          <dt>Avoidances</dt>
+          <dd>{info.stats.avoidances}</dd>
+        </dl>
+      </section>
+
+      <section>
+        <h4>
+          Belief · {info.tracks.length} track{info.tracks.length === 1 ? '' : 's'}
+          {meanErr !== null && <span className="h4note"> · mean error {meanErr.toFixed(1)} m</span>}
+        </h4>
+        {tracks.length === 0 ? (
+          <div className="empty">No traffic tracked.</div>
+        ) : (
+          <table className="tracks">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Src</th>
+                <th>2σ</th>
+                <th>Err</th>
+                <th>Age</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tracks.slice(0, 8).map((t, k) => {
+                const c = t.profileId === null ? [203, 213, 225] : PROFILES[t.profileId].visual.color;
+                return (
+                  <tr key={k}>
+                    <td>
+                      <span className="dot" style={{ background: `rgb(${c[0]},${c[1]},${c[2]})` }} />
+                      {t.typeName}
+                    </td>
+                    <td>{t.kind === 'beacon' ? 'RID' : 'radar'}</td>
+                    <td>{(2 * Math.max(t.sigma[0], t.sigma[1])).toFixed(0)} m</td>
+                    <td>{t.error === null ? '—' : `${t.error.toFixed(1)} m`}</td>
+                    <td>{t.age.toFixed(1)} s</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {tracks.length > 8 && <div className="empty">+{tracks.length - 8} more</div>}
+      </section>
     </div>
   );
 }

@@ -7,10 +7,14 @@
  * *transferred* (zero-copy hand-off) to the UI thread.
  */
 /// <reference lib="webworker" />
+import { MAX_TRACKS } from '../sim/brain/tracks';
+import { UNKNOWN_PROFILE } from '../sim/brain/perception';
+import { ObsKind } from '../sim/brain/perception';
 import { Engine } from '../sim/engine';
+import { Metrics } from '../sim/metrics';
 import { PROFILES } from '../sim/profiles';
-import { Flag } from '../sim/state';
-import type { FromWorker, SelectedInfo, Snapshot, ToWorker } from './protocol';
+import { Flag, Malfunction } from '../sim/state';
+import type { FromWorker, LiveConfig, SelectedInfo, Snapshot, ToWorker, TrackInfo } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -19,6 +23,7 @@ const FRAME_MS = 1000 / 30;
 const MAX_STEPS_PER_FRAME = 60;
 
 let engine: Engine | null = null;
+let metrics: Metrics | null = null;
 let epoch = 0;
 let running = true;
 let speed = 1;
@@ -27,6 +32,7 @@ let acc = 0; // sim seconds owed
 let last = performance.now();
 let msPerTick = 0;
 let dirty = true;
+let liveConfig: LiveConfig = {};
 
 function post(msg: FromWorker, transfer: Transferable[] = []) {
   self.postMessage(msg, transfer);
@@ -38,7 +44,51 @@ function postWorld(e: Engine) {
     epoch,
     origin: { lat: e.world.frame.origin.lat, lon: e.world.frame.origin.lon },
     depots: e.world.depots.map(({ name, lat, lon }) => ({ name, lat, lon })),
+    fences: e.world.fences.map((f) => ({ name: f.name, polygon: f.lonLat })),
+    helipads: e.world.helipads.map(({ name, lat, lon }) => ({ name, lat, lon })),
   });
+}
+
+/** Name the agent's home: a depot or helipad if it is based at one, else a field site. */
+function homeLabel(e: Engine, i: number): string {
+  const s = e.state;
+  const hx = s.homePos[3 * i];
+  const hy = s.homePos[3 * i + 1];
+  for (const d of e.world.depots) if (Math.hypot(d.x - hx, d.y - hy) < 400) return d.name;
+  for (const h of e.world.helipads) if (Math.hypot(h.x - hx, h.y - hy) < 400) return `${h.name} helipad`;
+  return PROFILES[s.profileId[i]].hostile ? 'Concealed launch site' : 'Field launch site';
+}
+
+const MALF_NAME = ['none', 'lostLink', 'flyaway'] as const;
+
+function trackInfo(e: Engine, i: number): TrackInfo[] {
+  const s = e.state;
+  const tt = s.tracks;
+  const now = e.world.time;
+  const out: TrackInfo[] = [];
+  const p = [0, 0, 0];
+  for (let q = 0; q < MAX_TRACKS; q++) {
+    const t = i * MAX_TRACKS + q;
+    if (!tt.active[t]) continue;
+    tt.posAt(t, now, p);
+    const j = tt.truthSlot[t];
+    const truth: [number, number, number] | null =
+      j >= 0 && s.alive[j] ? [s.pos[3 * j], s.pos[3 * j + 1], s.pos[3 * j + 2]] : null;
+    const pid = tt.profileId[t];
+    const [sx, sy] = tt.sigmaXY(t);
+    out.push({
+      kind: tt.lastKind[t] === ObsKind.Beacon ? 'beacon' : 'radar',
+      typeName: pid === UNKNOWN_PROFILE ? 'Unknown' : PROFILES[pid].name,
+      profileId: pid === UNKNOWN_PROFILE ? null : pid,
+      belief: [p[0], p[1], p[2]],
+      sigma: [sx, sy],
+      truth,
+      error: truth ? Math.hypot(p[0] - truth[0], p[1] - truth[1], p[2] - truth[2]) : null,
+      age: now - tt.lastUpdate[t],
+      hits: tt.hits[t],
+    });
+  }
+  return out;
 }
 
 function selectedInfo(e: Engine): SelectedInfo | null {
@@ -59,10 +109,27 @@ function selectedInfo(e: Engine): SelectedInfo | null {
     altitude: s.pos[3 * i + 2],
     headingDeg: ((s.heading[i] * 180) / Math.PI + 360) % 360,
     sorties: s.sorties[i],
-    homeDepot: p.hostile
-      ? (s.flags[i] & Flag.Returning ? '→ ' : '') + 'Concealed launch site'
-      : (s.flags[i] & Flag.Returning ? '→ ' : '') + e.world.depots[s.home[i]].name,
+    homeDepot: (s.flags[i] & Flag.Returning ? '→ ' : '') + homeLabel(e, i),
     target: [s.target[3 * i], s.target[3 * i + 1], s.target[3 * i + 2]],
+    pos: [s.pos[3 * i], s.pos[3 * i + 1], s.pos[3 * i + 2]],
+    hasBeacon: p.sensors.hasBeacon,
+    beaconRateHz: p.sensors.beaconRateHz,
+    radarRange: p.sensors.radarRange,
+    beaconRange: e.world.config.beaconRange,
+    malfunction: {
+      kind: MALF_NAME[s.malfKind[i]] ?? 'none',
+      active: s.malfActive[i] === 1,
+      at: s.malfKind[i] !== Malfunction.None ? s.malfAt[i] : null,
+    },
+    avoiding: s.avoiding[i] > 0,
+    fence: s.fenceIn[i] >= 0 ? e.world.fences[s.fenceIn[i]].name : null,
+    stats: {
+      distanceKm: s.statDist[i] / 1000,
+      energyWh: s.statEnergy[i],
+      missions: s.sorties[i],
+      avoidances: s.statAvoid[i],
+    },
+    tracks: trackInfo(e, i),
   };
 }
 
@@ -132,7 +199,11 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
     case 'init':
     case 'reset':
       epoch++;
-      engine = new Engine({ seed: m.seed, count: m.count, spawnMix: m.spawnMix });
+      metrics?.dispose();
+      liveConfig = { ...liveConfig, ...m.config };
+      engine = new Engine({ seed: m.seed, count: m.count, spawnMix: m.spawnMix, config: liveConfig });
+      metrics = new Metrics(engine);
+      metrics.onFrame = (frame) => post({ type: 'metrics', epoch, frame });
       selected = null;
       acc = 0;
       msPerTick = 0;
@@ -160,6 +231,17 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       break;
     case 'select':
       selected = m.slot;
+      break;
+    case 'config':
+      liveConfig = { ...liveConfig, ...m.config };
+      if (engine) Object.assign(engine.world.config, m.config);
+      break;
+    case 'exportCsv':
+      if (metrics) post({ type: 'csv', epoch, csv: metrics.csv() });
+      break;
+    case 'injectMalfunction':
+      if (engine && selected !== null)
+        engine.injectMalfunction(selected, m.kind === 'lostLink' ? Malfunction.LostLink : Malfunction.Flyaway);
       break;
   }
   dirty = true;

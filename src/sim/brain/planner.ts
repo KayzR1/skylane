@@ -160,7 +160,9 @@ export function avoidConflicts(ctx: AgentCtx): void {
     s.events[i] |= Event.AvoidStart;
     s.statAvoid[i]++;
     const pid = tt.profileId[bestTrack];
-    s.avoidYield[i] = pid !== UNKNOWN_PROFILE && PROFILES[pid].priority > profile.priority ? 1 : 0;
+    // A yield gives way to traffic with right of way: higher priority, or an
+    // unidentified (radar-only) aircraft, which is assumed to have it.
+    s.avoidYield[i] = pid === UNKNOWN_PROFILE || PROFILES[pid].priority > profile.priority ? 1 : 0;
     s.avoidTruth[i] = tt.truthSlot[bestTrack];
   }
 }

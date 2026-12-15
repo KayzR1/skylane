@@ -26,6 +26,8 @@ export type PlannerKind = 'direct' | 'orca';
 export type DroneProfile = {
   id: string;
   name: string;
+  /** Compact label for tables and legends. */
+  shortName: string;
   airframe: {
     kind: AirframeKind;
     /** m/s, total airspeed cap */
@@ -128,6 +130,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'heli',
     name: 'Crewed helicopter (air ambulance)',
+    shortName: 'Medevac heli',
     airframe: {
       kind: 'rotorcraft',
       maxSpeed: 70,
@@ -155,6 +158,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'medical',
     name: 'Medical supply drone',
+    shortName: 'Medical',
     airframe: {
       kind: 'multirotor',
       maxSpeed: 30,
@@ -180,6 +184,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'sarTeam',
     name: 'Search & rescue team drone',
+    shortName: 'SAR team',
     airframe: {
       kind: 'multirotor',
       maxSpeed: 20,
@@ -205,6 +210,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'inspection',
     name: 'Infrastructure inspection drone',
+    shortName: 'Inspection',
     airframe: {
       kind: 'multirotor',
       maxSpeed: 15,
@@ -230,6 +236,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'survey',
     name: 'Fixed-wing survey drone',
+    shortName: 'Survey',
     airframe: {
       kind: 'fixedwing',
       maxSpeed: 28,
@@ -255,6 +262,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'delivery',
     name: 'Package delivery drone',
+    shortName: 'Delivery',
     airframe: {
       kind: 'multirotor',
       maxSpeed: 25,
@@ -280,6 +288,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'hobbyist',
     name: 'Hobbyist quadcopter (non-cooperative)',
+    shortName: 'Hobbyist',
     airframe: {
       kind: 'multirotor',
       maxSpeed: 18,
@@ -305,6 +314,7 @@ export const PROFILES: readonly DroneProfile[] = [
   {
     id: 'rogue',
     name: 'Rogue intruder (hostile, non-cooperative)',
+    shortName: 'Rogue',
     airframe: {
       kind: 'multirotor',
       maxSpeed: 22,

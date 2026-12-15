@@ -8,14 +8,23 @@
  */
 import { MAX_AGENTS } from '../sim/engine';
 import { PROFILES } from '../sim/profiles';
-import type { DepotInfo, FromWorker, Snapshot, ToWorker } from '../worker/protocol';
+import type { MetricsFrame } from '../sim/metrics';
+import type { DepotInfo, FenceInfo, FromWorker, HelipadInfo, Snapshot, ToWorker } from '../worker/protocol';
 import { type TrailData, Trails } from './trails';
 
 /** Point sizes in pixels. */
 const DRONE_RADIUS = 3.5;
 const HOSTILE_RADIUS = 5.5;
 
-export type WorldInfo = { origin: { lat: number; lon: number }; depots: DepotInfo[] };
+export type WorldInfo = {
+  origin: { lat: number; lon: number };
+  depots: DepotInfo[];
+  fences: FenceInfo[];
+  helipads: HelipadInfo[];
+};
+
+/** Metrics frames kept UI-side for sparklines (10 sim-minutes at 1 Hz). */
+export const METRICS_WINDOW = 600;
 
 export type RenderFrame = {
   /** Interpolated sim time, s. */
@@ -45,6 +54,10 @@ export class SimClient {
   private readonly trails = new Trails(MAX_AGENTS);
   private readonly snapListeners = new Set<(s: Snapshot) => void>();
   private readonly worldListeners = new Set<(w: WorldInfo) => void>();
+  private readonly metricsListeners = new Set<(frames: readonly MetricsFrame[]) => void>();
+  private csvResolve: ((csv: string) => void) | null = null;
+  /** The most recent METRICS_WINDOW metrics frames, oldest first. */
+  metrics: MetricsFrame[] = [];
 
   constructor() {
     this.worker = new Worker(new URL('../worker/simWorker.ts', import.meta.url), { type: 'module' });
@@ -70,17 +83,46 @@ export class SimClient {
     return () => this.worldListeners.delete(fn);
   }
 
+  onMetrics(fn: (frames: readonly MetricsFrame[]) => void): () => void {
+    this.metricsListeners.add(fn);
+    fn(this.metrics);
+    return () => this.metricsListeners.delete(fn);
+  }
+
+  /** Ask the worker for the full metrics history as CSV. */
+  exportCsv(): Promise<string> {
+    return new Promise((resolve) => {
+      this.csvResolve = resolve;
+      this.send({ type: 'exportCsv' });
+    });
+  }
+
   private receive(msg: FromWorker): void {
     if (msg.type === 'world') {
       this.epoch = msg.epoch;
-      this.world = { origin: msg.origin, depots: msg.depots };
+      this.world = { origin: msg.origin, depots: msg.depots, fences: msg.fences, helipads: msg.helipads };
       this.prev = null;
       this.latest = null;
       this.trails.clear();
+      this.metrics = [];
+      this.metricsListeners.forEach((fn) => fn(this.metrics));
       this.worldListeners.forEach((fn) => fn(this.world!));
       return;
     }
     if (msg.epoch !== this.epoch) return; // stale message from before a reset
+    if (msg.type === 'metrics') {
+      // New array each time so React sees a change.
+      const next = this.metrics.length >= METRICS_WINDOW ? this.metrics.slice(1) : this.metrics.slice();
+      next.push(msg.frame);
+      this.metrics = next;
+      this.metricsListeners.forEach((fn) => fn(this.metrics));
+      return;
+    }
+    if (msg.type === 'csv') {
+      this.csvResolve?.(msg.csv);
+      this.csvResolve = null;
+      return;
+    }
     const now = performance.now();
     const cur = this.latest;
     if (cur && msg.simTime === cur.simTime) {
