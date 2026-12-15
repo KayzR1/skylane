@@ -18,13 +18,22 @@
  *
  * It then integrates position, clamps altitude to ≥ 0, and drains the battery:
  *   drain = (baseW + perMpsW · speed) · dt / 3600   [Wh]
+ *
+ * Touching the ground faster than IMPACT_SPEED raises Event.GroundImpact.
  */
 import { wrapPi } from '../geo';
-import { Flag } from '../state';
+import { Event, Flag } from '../state';
 import type { AgentCtx } from '../world';
 
 /** Below this horizontal speed (m/s) heading is driven by yaw alone. */
 const HEADING_SPEED_EPS = 0.05;
+/** Vertical speed at touchdown above which contact counts as an impact, m/s. */
+export const IMPACT_SPEED = 2;
+
+/** Electrical power draw at a given airspeed, W. */
+export function powerW(af: AgentCtx['profile']['airframe'], speed: number): number {
+  return af.drainModel.baseW + af.drainModel.perMpsW * speed;
+}
 
 export function controllerStep(ctx: AgentCtx, dt: number): void {
   const { s, i, profile } = ctx;
@@ -99,8 +108,10 @@ export function controllerStep(ctx: AgentCtx, dt: number): void {
   let z = s.pos[k + 2] + nvz * dt;
   if (z <= 0) {
     z = 0;
+    if (!grounded && nvz < -IMPACT_SPEED && s.pos[k + 2] > 0) s.events[i] |= Event.GroundImpact;
     if (nvz < 0) nvz = 0;
   }
+  const step = Math.hypot(nvx * dt, nvy * dt, z - s.pos[k + 2]);
   s.pos[k] += nvx * dt;
   s.pos[k + 1] += nvy * dt;
   s.pos[k + 2] = z;
@@ -111,7 +122,13 @@ export function controllerStep(ctx: AgentCtx, dt: number): void {
   // Energy. Parked agents are powered down.
   if (!grounded) {
     const speed = Math.hypot(nvx, nvy, nvz);
-    const drainWh = ((af.drainModel.baseW + af.drainModel.perMpsW * speed) * dt) / 3600;
+    const drainWh = (powerW(af, speed) * dt) / 3600;
     s.battery[i] = Math.max(0, s.battery[i] - drainWh);
+    s.statDist[i] += step;
+    s.statEnergy[i] += drainWh;
+    if (s.missionActive[i]) {
+      s.missionDist[i] += step;
+      s.missionEnergy[i] += drainWh;
+    }
   }
 }

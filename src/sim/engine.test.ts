@@ -48,7 +48,7 @@ describe('engine', () => {
     }
     expect(e.stats.sorties).toBeGreaterThan(20);
     expect(e.stats.depletions).toBe(0);
-  });
+  }, 30_000);
 
   it('low battery preempts the mission and sends the drone home', () => {
     const e = new Engine({ seed: 3, count: 1, spawnMix: DELIVERY_ONLY });

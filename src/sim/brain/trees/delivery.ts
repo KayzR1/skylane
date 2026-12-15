@@ -2,6 +2,7 @@
  * Delivery drone brain.
  *
  *   Root (Selector)
+ *   ├── Malfunction (Sequence)                 — scheduled failure (see common.ts)
  *   ├── BatteryInterrupt (Sequence)            — preempts the mission
  *   │   ├── LowBattery?   battery < reserve and not already returning
  *   │   ├── ReturnToDepot
@@ -26,9 +27,12 @@ import { Action, BehaviorTree, Condition, Selector, Sequence, Status } from '../
 import {
   type BrainModule,
   batteryFrac,
+  beginMission,
+  endMission,
   hasFlag,
   horizDistToTarget,
   land,
+  malfunctionBranch,
   nearestDepot,
   pickObjective,
   setFlag,
@@ -59,6 +63,16 @@ function returnToDepot(): Action {
   });
 }
 
+/** Ideal route length for a delivery: depot → dropoff → nearest depot. */
+function idealRoute(ctx: AgentCtx): number {
+  const { s, i, world } = ctx;
+  const ox = s.objective[3 * i];
+  const oy = s.objective[3 * i + 1];
+  let back = Infinity;
+  for (const d of world.depots) back = Math.min(back, Math.hypot(d.x - ox, d.y - oy));
+  return Math.hypot(ox - s.pos[3 * i], oy - s.pos[3 * i + 1]) + back;
+}
+
 function recharge(): Action {
   return new Action('Recharge', {
     enter(ctx) {
@@ -69,7 +83,7 @@ function recharge(): Action {
       if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
       const { s, i } = ctx;
       s.battery[i] = ctx.profile.airframe.batteryWh;
-      s.sorties[i]++;
+      endMission(ctx, true);
       setFlag(ctx, Flag.Returning, false);
       pickObjective(ctx);
       return Status.Success;
@@ -86,6 +100,10 @@ function buildTree(): BehaviorTree {
         !hasFlag(ctx, Flag.Returning) &&
         !hasFlag(ctx, Flag.Grounded),
     ),
+    new Action('AbortMission', (ctx) => {
+      endMission(ctx, false);
+      return Status.Success;
+    }),
     returnToDepot(),
     land(),
     recharge(),
@@ -101,6 +119,7 @@ function buildTree(): BehaviorTree {
         s.setVec(s.target, i, s.pos[3 * i], s.pos[3 * i + 1], s.cruiseAlt[i]);
         s.targetSpeed[i] = 0;
         setFlag(ctx, Flag.Grounded, false);
+        beginMission(ctx, idealRoute(ctx));
       },
       tick: (ctx) =>
         ctx.s.pos[3 * ctx.i + 2] >= ctx.s.cruiseAlt[ctx.i] - ALT_TOL ? Status.Success : Status.Running,
@@ -132,7 +151,13 @@ function buildTree(): BehaviorTree {
     recharge(),
   ]);
 
-  return new BehaviorTree(new Selector('Root', [interrupt, mission]));
+  return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomeDepot), interrupt, mission]));
+}
+
+function goHomeDepot(ctx: AgentCtx): void {
+  const k = nearestDepot(ctx);
+  ctx.s.home[ctx.i] = k;
+  setPadTarget(ctx, k);
 }
 
 export const deliveryBrain: BrainModule = {

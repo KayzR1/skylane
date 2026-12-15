@@ -10,6 +10,7 @@
  * (later milestones) must cope with.
  *
  *   Root (Selector)
+ *   ├── Malfunction (Sequence)       scheduled failure (see common.ts)
  *   ├── BatteryInterrupt (Sequence)  LowBattery? → Egress → Land → GoDark
  *   └── Incursion (Sequence)
  *       ├── Preflight   wait (staggers launches)
@@ -27,7 +28,18 @@
 import { BLACKBOARD_SLOTS, Flag } from '../../state';
 import type { AgentCtx } from '../../world';
 import { Action, BehaviorTree, Condition, Selector, Sequence, Status } from '../behaviorTree';
-import { type BrainModule, batteryFrac, hasFlag, horizDistToTarget, land, setFlag } from './common';
+import {
+  type BrainModule,
+  batteryFrac,
+  beginMission,
+  endMission,
+  goHomePos,
+  hasFlag,
+  horizDistToTarget,
+  land,
+  malfunctionBranch,
+  setFlag,
+} from './common';
 
 const ARRIVE_TOL = 5;
 const ALT_TOL = 1;
@@ -88,7 +100,7 @@ function goDark(): Action {
     tick(ctx) {
       if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
       ctx.s.battery[ctx.i] = ctx.profile.airframe.batteryWh;
-      ctx.s.sorties[ctx.i]++;
+      endMission(ctx, true);
       setFlag(ctx, Flag.Returning, false);
       pickObjective(ctx);
       return Status.Success;
@@ -105,6 +117,10 @@ function buildTree(): BehaviorTree {
         !hasFlag(ctx, Flag.Returning) &&
         !hasFlag(ctx, Flag.Grounded),
     ),
+    new Action('AbortMission', (ctx) => {
+      endMission(ctx, false);
+      return Status.Success;
+    }),
     egress(),
     land(),
     goDark(),
@@ -119,6 +135,8 @@ function buildTree(): BehaviorTree {
         s.setVec(s.target, i, s.pos[3 * i], s.pos[3 * i + 1], s.cruiseAlt[i]);
         s.targetSpeed[i] = 0;
         setFlag(ctx, Flag.Grounded, false);
+        const out = Math.hypot(s.objective[3 * i] - s.homePos[3 * i], s.objective[3 * i + 1] - s.homePos[3 * i + 1]);
+        beginMission(ctx, 2 * out);
       },
       tick: (ctx) =>
         ctx.s.pos[3 * ctx.i + 2] >= ctx.s.cruiseAlt[ctx.i] - ALT_TOL ? Status.Success : Status.Running,
@@ -176,7 +194,7 @@ function buildTree(): BehaviorTree {
     goDark(),
   ]);
 
-  return new BehaviorTree(new Selector('Root', [interrupt, incursion]));
+  return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomePos), interrupt, incursion]));
 }
 
 export const rogueBrain: BrainModule = {

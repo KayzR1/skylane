@@ -17,8 +17,9 @@ import { DEFAULT_CONFIG, type SimConfig } from './config';
 import { DURHAM_ORIGIN, LocalFrame } from './geo';
 import { DEFAULT_SPAWN_MIX, PROFILES, type SpawnMix, spawnWeights } from './profiles';
 import { Rng } from './rng';
+import { buildGeofences, buildHelipads } from './airspace';
 import { buildDepots } from './scenario';
-import { AgentState } from './state';
+import { AgentState, Event, Flag, Malfunction } from './state';
 import type { AgentCtx, World } from './world';
 import type { BehaviorTree } from './brain/behaviorTree';
 import { controllerStep } from './brain/controller';
@@ -41,11 +42,31 @@ export type EngineConfig = {
   config?: Partial<SimConfig>;
 };
 
+/**
+ * Evaluation observer (e.g. metrics). Called synchronously from `step()`;
+ * `agentUpdated` runs after an agent's full sense→act pipeline, while its
+ * per-tick `events` bits are still set and before any respawn.
+ * Observers must not mutate agent state or consume the world RNG.
+ */
+export interface SimObserver {
+  beforeTick?(engine: Engine): void;
+  agentUpdated?(engine: Engine, i: number): void;
+  afterTick?(engine: Engine): void;
+}
+
+/** Malfunctions trigger between these times after takeoff, s. */
+const MALF_DELAY_MIN = 20;
+const MALF_DELAY_MAX = 480;
+/** Share of malfunctions that are lost-link (the rest are flyaways). */
+const LOST_LINK_SHARE = 0.6;
+
 export type EngineStats = {
   /** Agents that ran their battery flat in the air and were respawned. */
   depletions: number;
   /** Completed sorties since reset. */
   sorties: number;
+  /** Airframes recovered after a malfunction and replaced. */
+  recoveries: number;
 };
 
 export class Engine {
@@ -54,7 +75,8 @@ export class Engine {
   readonly thinkEvery: number;
   /** One shared tree per profile (index-aligned with PROFILES). */
   readonly trees: readonly BehaviorTree[];
-  readonly stats: EngineStats = { depletions: 0, sorties: 0 };
+  readonly stats: EngineStats = { depletions: 0, sorties: 0, recoveries: 0 };
+  readonly observers: SimObserver[] = [];
 
   private spawnW: Float64Array;
   private nextUid = 1;
@@ -77,6 +99,8 @@ export class Engine {
       tick: 0,
       frame,
       depots: buildDepots(frame),
+      fences: buildGeofences(frame),
+      helipads: buildHelipads(frame),
       rng: new Rng(cfg.seed),
       config: { ...DEFAULT_CONFIG, ...cfg.config },
     };
@@ -134,10 +158,13 @@ export class Engine {
     const s = this.state;
     const w = this.world;
     const K = this.thinkEvery;
+    const obs = this.observers;
+    for (const o of obs) o.beforeTick?.(this);
     this.sensors.beginTick(s, this.highWater);
     for (let i = 0; i < this.highWater; i++) {
       if (!s.alive[i]) continue;
       const ctx = this.bind(i);
+      s.events[i] = 0;
 
       // Beacons go out on their own schedule, every tick.
       this.sensors.broadcast(ctx);
@@ -148,23 +175,63 @@ export class Engine {
         const radarStd = ctx.profile.sensors.posNoiseStd * w.config.sensorNoiseMult;
         updateBelief(ctx, s.tracks, this.perception, radarStd, this.trackHook);
         const before = s.sorties[i];
+        const wasGrounded = s.flags[i] & Flag.Grounded;
         this.trees[s.profileId[i]].tick(ctx);
         this.stats.sorties += s.sorties[i] - before;
+        const grounded = s.flags[i] & Flag.Grounded;
+        if (wasGrounded && !grounded) this.rollMalfunction(i);
+        else if (!wasGrounded && grounded && !s.malfActive[i]) s.malfKind[i] = Malfunction.None;
       }
 
       // plan → act
       PLANNERS[ctx.profile.planner](ctx);
       controllerStep(ctx, w.dt);
 
-      // Out of energy in the air: forced landing. For now the agent is
-      // simply removed and a fresh one launched in its slot.
-      if (s.battery[i] <= 0) {
+      // Out of energy in the air: it falls. Count the impact and the failed
+      // mission, then launch a fresh airframe in its slot.
+      const depleted = s.battery[i] <= 0;
+      if (depleted) {
         this.stats.depletions++;
+        s.events[i] |= Event.GroundImpact;
+        if (s.missionActive[i]) {
+          s.missionActive[i] = 0;
+          s.missionOk[i] = 0;
+          s.events[i] |= Event.MissionEnd;
+        }
+      }
+      for (const o of obs) o.agentUpdated?.(this, i);
+      if (depleted) this.spawn(i);
+      else if (s.flags[i] & Flag.Respawn) {
+        this.stats.recoveries++;
         this.spawn(i);
       }
     }
     w.tick++;
     w.time = w.tick * w.dt;
+    for (const o of obs) o.afterTick?.(this);
+  }
+
+  /**
+   * Called when agent i lifts off. With probability
+   * malfunctionRate × profile.reliability.malfunctionMult, schedule a failure
+   * some minutes into the flight; the brain's Malfunction subtree acts on it.
+   */
+  private rollMalfunction(i: number): void {
+    const s = this.state;
+    const w = this.world;
+    const p = w.config.malfunctionRate * PROFILES[s.profileId[i]].reliability.malfunctionMult;
+    s.malfKind[i] = Malfunction.None;
+    if (p <= 0 || w.rng.next() >= p) return;
+    s.malfKind[i] = w.rng.next() < LOST_LINK_SHARE ? Malfunction.LostLink : Malfunction.Flyaway;
+    s.malfAt[i] = w.time + w.rng.range(MALF_DELAY_MIN, MALF_DELAY_MAX);
+  }
+
+  /** Force a malfunction on agent i right now (inspector / tests). */
+  injectMalfunction(i: number, kind: Malfunction): void {
+    const s = this.state;
+    if (!s.alive[i] || s.malfActive[i]) return;
+    s.malfKind[i] = kind;
+    s.malfAt[i] = this.world.time;
   }
 
   /** Point the shared context at agent i. */

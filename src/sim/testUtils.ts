@@ -13,6 +13,8 @@ export function makeCtx(capacity = 4, seed = 1, profileIdx = 0): AgentCtx {
     tick: 0,
     frame: new LocalFrame(DURHAM_ORIGIN),
     depots: [{ name: 'A', lat: 0, lon: 0, x: 0, y: 0 }],
+    fences: [],
+    helipads: [],
     rng: new Rng(seed),
     config: { ...DEFAULT_CONFIG },
   };
