@@ -13,7 +13,7 @@ app deploys as a static site.
 
 ## Running it
 
-Requires Node 20+.
+Requires Node 22.12+ (Vite 8 / Vitest 5).
 
 ```bash
 npm install
