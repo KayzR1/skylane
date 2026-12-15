@@ -1,0 +1,18 @@
+/** Helpers for unit tests (not imported by app code). */
+import { DURHAM_ORIGIN, LocalFrame } from './geo';
+import { PROFILES } from './profiles';
+import { Rng } from './rng';
+import { AgentState } from './state';
+import type { AgentCtx, World } from './world';
+
+export function makeCtx(capacity = 4, seed = 1, profileIdx = 0): AgentCtx {
+  const world: World = {
+    dt: 0.1,
+    time: 0,
+    tick: 0,
+    frame: new LocalFrame(DURHAM_ORIGIN),
+    depots: [{ name: 'A', lat: 0, lon: 0, x: 0, y: 0 }],
+    rng: new Rng(seed),
+  };
+  return { s: new AgentState(capacity), i: 0, profile: PROFILES[profileIdx], world };
+}
