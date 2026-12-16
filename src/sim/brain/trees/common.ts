@@ -60,6 +60,27 @@ export function pickObjective(ctx: AgentCtx, minDistFromAgent = 1500): void {
   s.setVec(s.objective, i, ox, oy, profile.mission.workAlt);
 }
 
+/**
+ * Random objective in the annulus [rMin, rMax] around (cx, cy), kept inside
+ * the operating radius and (for cooperative operators) clear of no-fly zones.
+ */
+export function pickObjectiveNear(ctx: AgentCtx, cx: number, cy: number, rMin: number, rMax: number): void {
+  const { s, i, world, profile } = ctx;
+  const R = profile.mission.operatingRadius;
+  let ox = cx;
+  let oy = cy;
+  for (let tries = 0; tries < 24; tries++) {
+    const r = world.rng.range(rMin, rMax);
+    const th = world.rng.range(-Math.PI, Math.PI);
+    ox = cx + r * Math.sin(th);
+    oy = cy + r * Math.cos(th);
+    if (Math.hypot(ox, oy) > R) continue;
+    if (profile.cooperative && nearFence(world.fences, ox, oy, 300)) continue;
+    break;
+  }
+  s.setVec(s.objective, i, ox, oy, profile.mission.workAlt);
+}
+
 /** Place a cleared slot on the ground at a random depot with a full battery. */
 export function spawnAtDepot(ctx: AgentCtx): void {
   const { s, i, world, profile } = ctx;
@@ -199,6 +220,7 @@ export function malfunctionBranch(goHome: (ctx: AgentCtx) => void): BTNode {
       if (!ctx.s.malfActive[ctx.i]) {
         ctx.s.malfActive[ctx.i] = 1;
         ctx.s.events[ctx.i] |= Event.MalfunctionStart;
+        setFlag(ctx, Flag.HoldingPosition, false); // a failing aircraft is no longer on station
         endMission(ctx, false);
       }
       return Status.Success;

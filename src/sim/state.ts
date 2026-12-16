@@ -38,6 +38,8 @@ export const Event = {
   GroundImpact: 1 << 3,
   MalfunctionStart: 1 << 4,
   FenceEnter: 1 << 5,
+  /** Payload handed over at the objective (time-to-delivery = now − missionStart). */
+  Delivered: 1 << 6,
 } as const;
 
 /** AgentState.malfKind values. */

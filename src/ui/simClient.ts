@@ -9,7 +9,7 @@
 import { MAX_AGENTS } from '../sim/engine';
 import { PROFILES } from '../sim/profiles';
 import type { MetricsFrame } from '../sim/metrics';
-import type { DepotInfo, FenceInfo, FromWorker, HelipadInfo, Snapshot, ToWorker } from '../worker/protocol';
+import type { DepotInfo, FenceInfo, FromWorker, HelipadInfo, PowerlineInfo, Snapshot, ToWorker } from '../worker/protocol';
 import { type TrailData, Trails } from './trails';
 
 /** Point sizes in pixels. */
@@ -20,6 +20,7 @@ export type WorldInfo = {
   depots: DepotInfo[];
   fences: FenceInfo[];
   helipads: HelipadInfo[];
+  powerlines: PowerlineInfo[];
 };
 
 /** Metrics frames kept UI-side for sparklines (10 sim-minutes at 1 Hz). */
@@ -99,7 +100,7 @@ export class SimClient {
   private receive(msg: FromWorker): void {
     if (msg.type === 'world') {
       this.epoch = msg.epoch;
-      this.world = { origin: msg.origin, depots: msg.depots, fences: msg.fences, helipads: msg.helipads };
+      this.world = { origin: msg.origin, depots: msg.depots, fences: msg.fences, helipads: msg.helipads, powerlines: msg.powerlines };
       this.prev = null;
       this.latest = null;
       this.trails.clear();

@@ -24,9 +24,9 @@ import { insideFence } from '../airspace';
 import type { SimConfig } from '../config';
 import { type DroneProfile, type PlannerKind, PROFILES } from '../profiles';
 import { clampReachable, orcaAvoid } from './orca';
-import { Event } from '../state';
+import { Event, Flag } from '../state';
 import type { AgentCtx } from '../world';
-import { UNKNOWN_PROFILE } from './perception';
+import { BeaconStatus, UNKNOWN_PROFILE } from './perception';
 import { MAX_TRACKS } from './tracks';
 
 /** Fraction of max acceleration budgeted for braking onto a waypoint. */
@@ -115,8 +115,9 @@ export function avoidConflicts(ctx: AgentCtx): void {
   const wasAvoiding = s.avoiding[i];
   if (wasAvoiding > 0) s.avoiding[i]--;
   const z = s.pos[k + 2];
-  // Departures and arrivals below the en-route floor are not deconflicted here.
-  if (z < cfg.sepMinAltitude) return;
+  // Departures and arrivals below the en-route floor are not deconflicted here,
+  // and an aircraft holding position on task is an obstacle, not a manoeuvrer.
+  if (z < cfg.sepMinAltitude || (s.flags[i] & Flag.HoldingPosition) !== 0) return;
 
   const tt = s.tracks;
   const now = world.time;
@@ -129,7 +130,8 @@ export function avoidConflicts(ctx: AgentCtx): void {
     const t = i * MAX_TRACKS + q;
     if (!tt.active[t]) continue;
     const pid = tt.profileId[t];
-    const prio = pid === UNKNOWN_PROFILE ? Infinity : PROFILES[pid].priority;
+    // Unidentified traffic and aircraft holding position on task have right of way.
+    const prio = pid === UNKNOWN_PROFILE || tt.status[t] === BeaconStatus.HoldingPosition ? Infinity : PROFILES[pid].priority;
     if (prio < profile.priority) continue; // they give way to us
     const dt = now - tt.stateTime[t];
     const ix = 6 * t;
@@ -167,7 +169,8 @@ export function avoidConflicts(ctx: AgentCtx): void {
     const pid = tt.profileId[bestTrack];
     // A yield gives way to traffic with right of way: higher priority, or an
     // unidentified (radar-only) aircraft, which is assumed to have it.
-    s.avoidYield[i] = pid === UNKNOWN_PROFILE || PROFILES[pid].priority > profile.priority ? 1 : 0;
+    s.avoidYield[i] =
+      pid === UNKNOWN_PROFILE || tt.status[bestTrack] === BeaconStatus.HoldingPosition || PROFILES[pid].priority > profile.priority ? 1 : 0;
     s.avoidTrack[i] = bestTrack;
   }
 }

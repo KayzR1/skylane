@@ -206,23 +206,24 @@ export const PROFILES: readonly DroneProfile[] = [
     shortName: 'Inspection',
     airframe: {
       kind: 'multirotor',
-      maxSpeed: 15,
+      maxSpeed: 16,
       minSpeed: 0,
       maxAccel: 3,
       maxTurnRate: 100 * deg,
       minTurnRadius: 0,
       maxClimbRate: 4,
-      batteryWh: 300,
+      batteryWh: 500,
       drainModel: { baseW: 250, perMpsW: 8 },
     },
     sensors: { radarRange: 300, posNoiseStd: 2, detectProb: 0.9, hasBeacon: true, beaconRateHz: 1, meshRadio: true },
     brain: 'inspection',
     planner: 'orca',
-    personality: { safetyMargin: 20, reactionHorizonSec: 8, climbVsTurnBias: 0.6, patience: 0.8, yieldsRightOfWay: true },
+    personality: { safetyMargin: 40, reactionHorizonSec: 8, climbVsTurnBias: 0.6, patience: 0.8, yieldsRightOfWay: true },
     reliability: { malfunctionMult: 1 },
     priority: 50,
     cooperative: true,
-    mission: { cruiseAltMin: 40, cruiseAltMax: 60, cruiseSpeed: 10, workAlt: 25, dwellSec: 120, reserveFrac: 0.25, turnaroundSec: 600, operatingRadius: 30_000 },
+    // Scans ~15 m above 35–40 m transmission towers, i.e. inside the shared low-altitude band.
+    mission: { cruiseAltMin: 60, cruiseAltMax: 90, cruiseSpeed: 14, workAlt: 55, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 600, operatingRadius: 30_000 },
     visual: { color: [170, 120, 255], icon: 'eye', trailStyle: 'jittery' },
   },
   {
@@ -344,10 +345,10 @@ export function profileIndex(id: string): number {
 export type SpawnMix = Partial<Record<string, number>>;
 
 /** Default mixed traffic: mostly deliveries, some hobbyists, a few medevac helicopters, unauthorized drones. */
-export const DEFAULT_SPAWN_MIX: SpawnMix = { delivery: 85, hobbyist: 8, heli: 2, unauthorized: 5 };
+export const DEFAULT_SPAWN_MIX: SpawnMix = { delivery: 80, medical: 3, inspection: 2, hobbyist: 8, heli: 2, unauthorized: 5 };
 
 /** Brains that have a real implementation (the UI disables the others). */
-export const IMPLEMENTED_BRAINS: readonly string[] = ['delivery', 'hobbyist', 'heli', 'unauthorized'];
+export const IMPLEMENTED_BRAINS: readonly string[] = ['delivery', 'medical', 'inspection', 'hobbyist', 'heli', 'unauthorized'];
 
 /** Convert a SpawnMix into a weight array aligned with PROFILES. */
 export function spawnWeights(mix: SpawnMix): Float64Array {

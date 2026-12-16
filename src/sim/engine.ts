@@ -17,7 +17,7 @@ import { DEFAULT_CONFIG, type SimConfig } from './config';
 import { DURHAM_ORIGIN, LocalFrame } from './geo';
 import { DEFAULT_SPAWN_MIX, PLANNER_IDS, PROFILES, type SpawnMix, spawnWeights } from './profiles';
 import { Rng } from './rng';
-import { buildGeofences, buildHelipads, fenceAt } from './airspace';
+import { buildGeofences, buildHelipads, buildPowerlines, fenceAt } from './airspace';
 import { buildDepots } from './scenario';
 import { AgentState, Event, Flag, Malfunction } from './state';
 import type { AgentCtx, World } from './world';
@@ -102,6 +102,7 @@ export class Engine {
       depots: buildDepots(frame),
       fences: buildGeofences(frame),
       helipads: buildHelipads(frame),
+      powerlines: buildPowerlines(frame),
       rng: new Rng(cfg.seed),
       config: { ...DEFAULT_CONFIG, ...cfg.config },
     };

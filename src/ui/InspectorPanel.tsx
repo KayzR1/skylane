@@ -42,6 +42,7 @@ export function InspectorPanel({ info, simTime, onClose, onInject }: Props) {
           <div className="sub">{info.typeName}</div>
           {!info.cooperative && !info.hasBeacon && <div className="badge noncoop">NON-COOPERATIVE · no Remote ID</div>}
           {malf.active && <div className="badge malf">MALFUNCTION · {MALF_LABEL[malf.kind]}</div>}
+          {info.holding && <div className="badge holding">ON TASK · holding position</div>}
           {info.fence && <div className="badge fence">IN NO-FLY ZONE · {info.fence}</div>}
         </div>
         <button className="close" onClick={onClose} aria-label="Close inspector">
@@ -81,6 +82,8 @@ export function InspectorPanel({ info, simTime, onClose, onInject }: Props) {
         <dd>{info.homeDepot}</dd>
         <dt>Sorties</dt>
         <dd>{info.sorties}</dd>
+        <dt>Planner</dt>
+        <dd>{info.planner === 'orca' ? 'ORCA' : 'Rules'}</dd>
         <dt>Priority</dt>
         <dd>{profile.priority}</dd>
         <dt>Slot</dt>

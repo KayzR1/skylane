@@ -39,6 +39,7 @@ class Harness {
       depots: [],
       fences: [],
       helipads: [],
+    powerlines: [],
       rng: new Rng(1),
       config: { ...DEFAULT_CONFIG },
     };

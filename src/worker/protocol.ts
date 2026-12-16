@@ -27,6 +27,7 @@ export type ToWorker =
 export type DepotInfo = { name: string; lat: number; lon: number };
 export type FenceInfo = { name: string; polygon: [number, number][] };
 export type HelipadInfo = { name: string; lat: number; lon: number };
+export type PowerlineInfo = { name: string; path: [number, number][] };
 
 /** One entry of the selected agent's track table: belief next to truth. */
 export type TrackInfo = {
@@ -61,6 +62,10 @@ export type SelectedInfo = {
   headingDeg: number;
   sorties: number;
   homeDepot: string;
+  /** Planner the agent ran last tick ('rules' | 'orca'). */
+  planner: string;
+  /** On task and holding position (others route around it). */
+  holding: boolean;
   /** ENU metres */
   target: [number, number, number];
   /** True ENU position, m. */
@@ -111,6 +116,7 @@ export type WorldMsg = {
   depots: DepotInfo[];
   fences: FenceInfo[];
   helipads: HelipadInfo[];
+  powerlines: PowerlineInfo[];
 };
 
 export type FromWorker =

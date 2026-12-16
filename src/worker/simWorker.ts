@@ -12,7 +12,7 @@ import { UNKNOWN_PROFILE } from '../sim/brain/perception';
 import { ObsKind } from '../sim/brain/perception';
 import { Engine } from '../sim/engine';
 import { Metrics } from '../sim/metrics';
-import { PROFILES } from '../sim/profiles';
+import { PLANNER_IDS, PROFILES } from '../sim/profiles';
 import { Flag, Malfunction } from '../sim/state';
 import type { FromWorker, LiveConfig, SelectedInfo, Snapshot, ToWorker, TrackInfo } from './protocol';
 
@@ -46,6 +46,7 @@ function postWorld(e: Engine) {
     depots: e.world.depots.map(({ name, lat, lon }) => ({ name, lat, lon })),
     fences: e.world.fences.map((f) => ({ name: f.name, polygon: f.lonLat })),
     helipads: e.world.helipads.map(({ name, lat, lon }) => ({ name, lat, lon })),
+    powerlines: e.world.powerlines.map((p) => ({ name: p.name, path: p.lonLat })),
   });
 }
 
@@ -109,6 +110,8 @@ function selectedInfo(e: Engine): SelectedInfo | null {
     headingDeg: ((s.heading[i] * 180) / Math.PI + 360) % 360,
     sorties: s.sorties[i],
     homeDepot: (s.flags[i] & Flag.Returning ? '→ ' : '') + homeLabel(e, i),
+    planner: PLANNER_IDS[s.planner[i]] ?? 'rules',
+    holding: (s.flags[i] & Flag.HoldingPosition) !== 0,
     target: [s.target[3 * i], s.target[3 * i + 1], s.target[3 * i + 2]],
     pos: [s.pos[3 * i], s.pos[3 * i + 1], s.pos[3 * i + 2]],
     hasBeacon: p.sensors.hasBeacon,
