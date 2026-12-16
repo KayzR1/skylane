@@ -15,6 +15,8 @@ export class TrackTable {
   readonly profileId: Uint8Array;
   /** Kind of the most recent update (ObsKind). */
   readonly lastKind: Uint8Array;
+  /** Last beacon status bits (see BeaconStatus); 0 for radar-only tracks. */
+  readonly status: Uint8Array;
   /** Kalman state (6 per track) and per-axis covariance (9 per track). */
   readonly x: Float64Array;
   readonly P: Float64Array;
@@ -33,6 +35,7 @@ export class TrackTable {
     this.sourceId = new Int32Array(n);
     this.profileId = new Uint8Array(n);
     this.lastKind = new Uint8Array(n);
+    this.status = new Uint8Array(n);
     this.x = new Float64Array(n * 6);
     this.P = new Float64Array(n * 9);
     this.stateTime = new Float64Array(n);
@@ -51,6 +54,7 @@ export class TrackTable {
     this.active[t] = 0;
     this.sourceId[t] = -1;
     this.profileId[t] = UNKNOWN_PROFILE;
+    this.status[t] = 0;
     this.truthSlot[t] = -1;
     this.hits[t] = 0;
   }

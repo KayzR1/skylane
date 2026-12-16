@@ -19,7 +19,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DeckGLRef } from '@deck.gl/react';
 import { Map } from 'react-map-gl/maplibre';
 import { PROFILES } from '../sim/profiles';
-import type { FenceInfo, SelectedInfo, TrackInfo } from '../worker/protocol';
+import type { FenceInfo, PowerlineInfo, SelectedInfo, TrackInfo } from '../worker/protocol';
 import type { SimClient, WorldInfo } from './simClient';
 import { FadingTrailLayer } from './FadingTrailLayer';
 import { TRAIL_SECONDS } from './trails';
@@ -146,6 +146,28 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
 
   if (world) {
     layers.push(
+      new PathLayer<PowerlineInfo>({
+        id: 'powerlines',
+        data: world.powerlines,
+        getPath: (p) => p.path,
+        getColor: [167, 139, 250, 150],
+        getWidth: 2,
+        widthUnits: 'pixels',
+      }),
+      new TextLayer<PowerlineInfo>({
+        id: 'powerline-labels',
+        data: world.powerlines,
+        getPosition: (p) => p.path[0],
+        getText: (p) => `POWERLINE · ${p.name}`,
+        getSize: 10,
+        getColor: [221, 214, 254, 210],
+        getPixelOffset: [0, -12],
+        fontFamily: 'Inter, system-ui, sans-serif',
+        outlineWidth: 2,
+        outlineColor: [11, 16, 32, 255],
+        fontSettings: { sdf: true },
+        characterSet: 'auto',
+      }),
       new ScatterplotLayer({
         id: 'helipads',
         data: world.helipads,

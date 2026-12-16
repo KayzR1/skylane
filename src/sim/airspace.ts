@@ -1,6 +1,7 @@
 /**
  * Static airspace structure for the Research Triangle: drone no-fly geofences
- * and hospital helipads used by crewed medevac helicopters.
+ * hospital helipads (crewed medevac helicopters and medical drones), and
+ * powerline corridors that inspection drones survey.
  */
 import type { LocalFrame } from './geo';
 
@@ -20,7 +21,25 @@ export type Geofence = {
   maxY: number;
 };
 
-export type Helipad = { name: string; lat: number; lon: number; x: number; y: number };
+export type Helipad = {
+  name: string;
+  lat: number;
+  lon: number;
+  x: number;
+  y: number;
+  /** Sim time the pad's next drone launch slot opens (mutable, like Depot.nextLaunch). */
+  nextLaunch: number;
+};
+
+/** A powerline corridor, pre-cut into short scan legs. */
+export type Powerline = {
+  name: string;
+  /** Polyline as [lon, lat] for rendering. */
+  lonLat: [number, number][];
+  /** Scan legs in ENU metres, packed x0,y0,x1,y1 per leg, in order along the line. */
+  legs: Float64Array;
+  legCount: number;
+};
 
 type FenceSpec = {
   name: string;
@@ -45,6 +64,32 @@ export const HELIPAD_SITES: readonly { name: string; lat: number; lon: number }[
   { name: 'WakeMed Raleigh', lat: 35.7867, lon: -78.5878 },
   { name: 'UNC Rex Hospital', lat: 35.8176, lon: -78.7015 },
 ];
+
+/**
+ * Illustrative high-voltage corridors (shapes are made up; they only need to
+ * be plausible asset geometry for inspection traffic).
+ */
+export const POWERLINE_SPECS: readonly { name: string; pts: readonly [number, number][] }[] = [
+  {
+    name: 'Durham–RTP 230 kV',
+    pts: [[36.005, -78.905], [35.975, -78.885], [35.945, -78.872], [35.915, -78.86]],
+  },
+  {
+    name: 'Chapel Hill 115 kV',
+    pts: [[35.925, -79.075], [35.918, -79.035], [35.935, -78.995], [35.955, -78.965]],
+  },
+  {
+    name: 'Cary–Apex 115 kV',
+    pts: [[35.8, -78.765], [35.775, -78.79], [35.752, -78.82], [35.733, -78.855]],
+  },
+  {
+    name: 'North Raleigh 230 kV',
+    pts: [[35.845, -78.67], [35.868, -78.635], [35.885, -78.605], [35.905, -78.575]],
+  },
+];
+
+/** Longest scan leg, m: a survey covers a few legs per sortie. */
+export const SCAN_LEG_MAX = 400;
 
 const VERTS = 16;
 
@@ -83,7 +128,30 @@ export function buildGeofences(frame: LocalFrame): Geofence[] {
 export function buildHelipads(frame: LocalFrame): Helipad[] {
   return HELIPAD_SITES.map((h) => {
     const { e, n } = frame.toEnu({ lat: h.lat, lon: h.lon, alt: 0 });
-    return { ...h, x: e, y: n };
+    return { ...h, x: e, y: n, nextLaunch: 0 };
+  });
+}
+
+export function buildPowerlines(frame: LocalFrame): Powerline[] {
+  return POWERLINE_SPECS.map((spec) => {
+    const enu = spec.pts.map(([lat, lon]) => frame.toEnu({ lat, lon, alt: 0 }));
+    const legs: number[] = [];
+    for (let k = 0; k + 1 < enu.length; k++) {
+      const a = enu[k];
+      const b = enu[k + 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(b.e - a.e, b.n - a.n) / SCAN_LEG_MAX));
+      for (let j = 0; j < n; j++) {
+        const t0 = j / n;
+        const t1 = (j + 1) / n;
+        legs.push(a.e + (b.e - a.e) * t0, a.n + (b.n - a.n) * t0, a.e + (b.e - a.e) * t1, a.n + (b.n - a.n) * t1);
+      }
+    }
+    return {
+      name: spec.name,
+      lonLat: spec.pts.map(([lat, lon]) => [lon, lat] as [number, number]),
+      legs: Float64Array.from(legs),
+      legCount: legs.length / 4,
+    };
   });
 }
 

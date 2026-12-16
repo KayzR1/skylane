@@ -4,7 +4,7 @@
  * toggles.
  */
 import { useState } from 'react';
-import { IMPLEMENTED_BRAINS, PROFILES, type SpawnMix } from '../sim/profiles';
+import { IMPLEMENTED_BRAINS, type PlannerKind, PROFILES, type SpawnMix } from '../sim/profiles';
 import type { LiveConfig } from '../worker/protocol';
 import type { LayerToggles } from './MapView';
 
@@ -27,6 +27,7 @@ type Props = {
   onChaos: (c: LiveConfig) => void;
   onToggles: (t: LayerToggles) => void;
   onReset: (seed: number) => void;
+  onExperiments: () => void;
 };
 
 const LAYER_LABELS: [keyof LayerToggles, string][] = [
@@ -69,6 +70,17 @@ export function Controls(p: Props) {
         <input type="range" min={50} max={2000} step={50} value={p.count} onChange={(e) => p.onCount(+e.target.value)} />
       </label>
 
+      <label className="select" title="Collision-avoidance planner run by every cooperative aircraft. Applied live.">
+        <span>Planner (cooperative)</span>
+        <select
+          value={p.chaos.cooperativePlanner}
+          onChange={(e) => p.onChaos({ cooperativePlanner: e.target.value as PlannerKind })}
+        >
+          <option value="orca">ORCA (priority-weighted)</option>
+          <option value="rules">Rules (slow + change altitude)</option>
+        </select>
+      </label>
+
       <label>
         <span>
           Altitude scale <b>{p.altScale}×</b>
@@ -87,7 +99,7 @@ export function Controls(p: Props) {
               <label key={pr.id} className={enabled ? '' : 'disabled'} title={enabled ? pr.name : `${pr.name} (not yet implemented)`}>
                 <span>
                   <i className="dot" style={{ background: `rgb(${r},${g},${b})` }} />
-                  {pr.hostile ? `${pr.shortName} (hostile)` : pr.shortName}
+                  {pr.shortName}
                   <b>{total > 0 && enabled ? `${Math.round((100 * w) / total)}%` : '—'}</b>
                 </span>
                 <input
@@ -183,6 +195,10 @@ export function Controls(p: Props) {
           🎲
         </button>
       </div>
+
+      <button className="wide" onClick={p.onExperiments} title="Run planner × chaos sweeps headlessly and compare">
+        Experiment runner…
+      </button>
     </div>
   );
 }

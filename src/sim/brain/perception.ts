@@ -20,6 +20,8 @@ export type Observation = {
   vz: number;
   /** Self-reported profile index (beacons only; 255 = unknown). */
   profileId: number;
+  /** Self-reported status bits (beacons only; see BeaconStatus). */
+  status: number;
   /** Sim time the observation refers to, s. */
   time: number;
   /**
@@ -30,6 +32,12 @@ export type Observation = {
 };
 
 export const UNKNOWN_PROFILE = 255;
+
+/** Status bits a beacon can announce. */
+export const BeaconStatus = {
+  /** Sender is holding position on a task and will not manoeuvre. */
+  HoldingPosition: 1,
+} as const;
 
 /** Reusable observation buffer (fixed capacity, no per-tick allocation). */
 export class Perception {
@@ -47,6 +55,7 @@ export class Perception {
       vy: 0,
       vz: 0,
       profileId: UNKNOWN_PROFILE,
+      status: 0,
       time: 0,
       truthSlot: -1,
     }));

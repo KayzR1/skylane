@@ -12,7 +12,7 @@ import { UNKNOWN_PROFILE } from '../sim/brain/perception';
 import { ObsKind } from '../sim/brain/perception';
 import { Engine } from '../sim/engine';
 import { Metrics } from '../sim/metrics';
-import { PROFILES } from '../sim/profiles';
+import { PLANNER_IDS, PROFILES } from '../sim/profiles';
 import { Flag, Malfunction } from '../sim/state';
 import type { FromWorker, LiveConfig, SelectedInfo, Snapshot, ToWorker, TrackInfo } from './protocol';
 
@@ -46,6 +46,7 @@ function postWorld(e: Engine) {
     depots: e.world.depots.map(({ name, lat, lon }) => ({ name, lat, lon })),
     fences: e.world.fences.map((f) => ({ name: f.name, polygon: f.lonLat })),
     helipads: e.world.helipads.map(({ name, lat, lon }) => ({ name, lat, lon })),
+    powerlines: e.world.powerlines.map((p) => ({ name: p.name, path: p.lonLat })),
   });
 }
 
@@ -56,7 +57,7 @@ function homeLabel(e: Engine, i: number): string {
   const hy = s.homePos[3 * i + 1];
   for (const d of e.world.depots) if (Math.hypot(d.x - hx, d.y - hy) < 400) return d.name;
   for (const h of e.world.helipads) if (Math.hypot(h.x - hx, h.y - hy) < 400) return `${h.name} helipad`;
-  return PROFILES[s.profileId[i]].hostile ? 'Concealed launch site' : 'Field launch site';
+  return 'Field launch site';
 }
 
 const MALF_NAME = ['none', 'lostLink', 'flyaway'] as const;
@@ -101,7 +102,6 @@ function selectedInfo(e: Engine): SelectedInfo | null {
     uid: s.uid[i],
     profileId: s.profileId[i],
     typeName: p.name,
-    hostile: p.hostile,
     cooperative: p.cooperative,
     btPath: e.btPath(i),
     batteryPct: (100 * s.battery[i]) / p.airframe.batteryWh,
@@ -110,6 +110,8 @@ function selectedInfo(e: Engine): SelectedInfo | null {
     headingDeg: ((s.heading[i] * 180) / Math.PI + 360) % 360,
     sorties: s.sorties[i],
     homeDepot: (s.flags[i] & Flag.Returning ? '→ ' : '') + homeLabel(e, i),
+    planner: PLANNER_IDS[s.planner[i]] ?? 'rules',
+    holding: (s.flags[i] & Flag.HoldingPosition) !== 0,
     target: [s.target[3 * i], s.target[3 * i + 1], s.target[3 * i + 2]],
     pos: [s.pos[3 * i], s.pos[3 * i + 1], s.pos[3 * i + 2]],
     hasBeacon: p.sensors.hasBeacon,
@@ -133,14 +135,14 @@ function selectedInfo(e: Engine): SelectedInfo | null {
   };
 }
 
-/** Profile index -> hostile, for fast counting. */
-const HOSTILE = PROFILES.map((p) => p.hostile);
+/** Profile index -> non-cooperative without a beacon, for fast counting. */
+const NON_COOP = PROFILES.map((p) => !p.cooperative && !p.sensors.hasBeacon);
 
 function postSnapshot(e: Engine) {
   const n = e.slotCount;
   const s = e.state;
-  let hostileCount = 0;
-  for (let i = 0; i < n; i++) if (s.alive[i] && HOSTILE[s.profileId[i]]) hostileCount++;
+  let nonCoopCount = 0;
+  for (let i = 0; i < n; i++) if (s.alive[i] && NON_COOP[s.profileId[i]]) nonCoopCount++;
   const snap: Snapshot = {
     type: 'snapshot',
     epoch,
@@ -149,7 +151,7 @@ function postSnapshot(e: Engine) {
     running,
     slotCount: n,
     liveCount: e.count,
-    hostileCount,
+    nonCoopCount,
     pos: s.pos.slice(0, n * 3),
     profileId: s.profileId.slice(0, n),
     alive: s.alive.slice(0, n),

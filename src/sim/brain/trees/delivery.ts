@@ -21,7 +21,7 @@
  * Mission parameters (altitudes, speeds, dwell, reserve) come from the
  * profile's `mission` block, so variants need no code changes.
  */
-import { Flag } from '../../state';
+import { Event, Flag } from '../../state';
 import type { AgentCtx } from '../../world';
 import { Action, BehaviorTree, Condition, Selector, Sequence, Status } from '../behaviorTree';
 import {
@@ -156,6 +156,7 @@ function buildTree(): BehaviorTree {
     new Action('Drop', {
       enter(ctx) {
         ctx.s.timer[ctx.i] = now(ctx) + ctx.profile.mission.dwellSec;
+        ctx.s.events[ctx.i] |= Event.Delivered;
       },
       tick: (ctx) => (now(ctx) >= ctx.s.timer[ctx.i] ? Status.Success : Status.Running),
     }),

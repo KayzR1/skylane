@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { fenceAt } from '../../airspace';
 import { Engine } from '../../engine';
-import { Flag, Malfunction } from '../../state';
+import { PROFILES } from '../../profiles';
+import { Event, Flag, Malfunction } from '../../state';
 
 /** Run until `pred` holds or `maxSteps` pass; returns steps taken. */
 function runUntil(e: Engine, pred: () => boolean, maxSteps: number): number {
@@ -134,4 +135,113 @@ describe('malfunctions', () => {
     for (let i = 0; i < 100; i++) if (e.state.malfKind[i] !== Malfunction.None) scheduled++;
     expect(scheduled).toBeGreaterThan(30);
   });
+});
+
+describe('medical brain', () => {
+  it('flies pad → dropoff → pad and raises Delivered at the dropoff', () => {
+    const e = new Engine({ seed: 6, count: 1, spawnMix: { medical: 1 }, config: { malfunctionRate: 0 } });
+    const s = e.state;
+    const pad0 = [s.homePos[0], s.homePos[1]];
+    const nearHospital = e.world.helipads.some((p) => Math.hypot(p.x - pad0[0], p.y - pad0[1]) < 300);
+    expect(nearHospital).toBe(true);
+    let delivered = -1;
+    let deliveredAt: [number, number] = [0, 0];
+    const seen = new Set<string>();
+    for (let k = 0; k < 2 * 3600 * 10 && s.sorties[0] === 0; k++) {
+      e.step();
+      if (s.events[0] & Event.Delivered) {
+        delivered = e.world.time - s.missionStart[0];
+        deliveredAt = [s.pos[0], s.pos[1]];
+      }
+      if (k % 5 === 0) for (const p of e.btPath(0).split(' > ')) seen.add(p);
+    }
+    for (const p of ['Dispatch', 'Takeoff', 'Cruise', 'Descend', 'HandOver', 'ReturnToPad', 'Land', 'Turnaround']) {
+      expect(seen, p).toContain(p);
+    }
+    expect(s.sorties[0]).toBe(1);
+    expect(delivered).toBeGreaterThan(0);
+    const legKm = Math.hypot(deliveredAt[0] - pad0[0], deliveredAt[1] - pad0[1]) / 1000;
+    expect(legKm).toBeGreaterThan(2.9);
+    expect(legKm).toBeLessThan(15.1);
+    // Roughly a direct flight: leg at cruise speed plus climb/descent overheads.
+    expect(delivered).toBeLessThan((legKm * 1000) / 28 + 120);
+    // Home again, on its own pad.
+    expect(Math.hypot(s.pos[0] - pad0[0], s.pos[1] - pad0[1])).toBeLessThan(10);
+  }, 30_000);
+});
+
+describe('inspection brain', () => {
+  it('flies to a powerline, scans along it while holding position, then returns', () => {
+    const e = new Engine({ seed: 3, count: 1, spawnMix: { inspection: 1 }, config: { malfunctionRate: 0 } });
+    const s = e.state;
+    const seen = new Set<string>();
+    let holdingTicks = 0;
+    let maxScanSpeed = 0;
+    let minLineDist = Infinity;
+    let maxLineDistHolding = 0;
+    const distToLines = (x: number, y: number) => {
+      let best = Infinity;
+      for (const ln of e.world.powerlines) {
+        for (let q = 0; q < ln.legCount; q++) {
+          const [x0, y0, x1, y1] = ln.legs.subarray(4 * q, 4 * q + 4);
+          const dx = x1 - x0;
+          const dy = y1 - y0;
+          const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)));
+          best = Math.min(best, Math.hypot(x0 + t * dx - x, y0 + t * dy - y));
+        }
+      }
+      return best;
+    };
+    for (let k = 0; k < 3 * 3600 * 10 && s.sorties[0] === 0; k++) {
+      e.step();
+      if (k % 5 === 0) for (const p of e.btPath(0).split(' > ')) seen.add(p);
+      if (s.flags[0] & Flag.HoldingPosition) {
+        holdingTicks++;
+        maxScanSpeed = Math.max(maxScanSpeed, Math.hypot(s.vel[0], s.vel[1]));
+        maxLineDistHolding = Math.max(maxLineDistHolding, distToLines(s.pos[0], s.pos[1]));
+      }
+      if (k % 50 === 0) minLineDist = Math.min(minLineDist, distToLines(s.pos[0], s.pos[1]));
+    }
+    for (const p of ['Preflight', 'Takeoff', 'TransitToAsset', 'DescendToWork', 'Scan', 'ReturnToDepot', 'Land', 'Recharge']) {
+      expect(seen, p).toContain(p);
+    }
+    expect(s.sorties[0]).toBe(1);
+    expect(holdingTicks / 10).toBeGreaterThan(2 * 200); // at least two legs' worth of scanning
+    expect(maxScanSpeed).toBeLessThan(2.5);
+    expect(maxLineDistHolding).toBeLessThan(10);
+    expect(s.flags[0] & Flag.HoldingPosition).toBe(0);
+    expect(minLineDist).toBeLessThan(5);
+  }, 60_000);
+
+  it('a holding inspection drone is routed around by ORCA delivery traffic', () => {
+    const e = new Engine({
+      seed: 11,
+      count: 300,
+      spawnMix: { delivery: 85, inspection: 15 },
+      config: { malfunctionRate: 0, cooperativePlanner: 'orca' },
+    });
+    const s = e.state;
+    // Closest 3-D approach of delivery traffic to a holding inspection drone.
+    // ORCA keeps a sphere of radius = half of each safety margin (30 + 20 m);
+    // allow 10 % for tracking noise. (Two inspection drones working the same
+    // leg can meet at its ends; that is operator coordination, not routing.)
+    const delivery = PROFILES.findIndex((p) => p.id === 'delivery');
+    let minDist = Infinity;
+    let holdingSeen = 0;
+    for (let k = 0; k < 3600 * 10; k++) {
+      e.step();
+      if (k % 10 !== 0) continue;
+      for (let a = 0; a < 300; a++) {
+        if (!(s.flags[a] & Flag.HoldingPosition)) continue;
+        holdingSeen++;
+        for (let b = 0; b < 300; b++) {
+          if (s.profileId[b] !== delivery || s.pos[3 * b + 2] < 30) continue;
+          const d = Math.hypot(s.pos[3 * a] - s.pos[3 * b], s.pos[3 * a + 1] - s.pos[3 * b + 1], s.pos[3 * a + 2] - s.pos[3 * b + 2]);
+          minDist = Math.min(minDist, d);
+        }
+      }
+    }
+    expect(holdingSeen).toBeGreaterThan(0);
+    expect(minDist).toBeGreaterThan(45);
+  }, 120_000);
 });

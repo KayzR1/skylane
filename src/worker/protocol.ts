@@ -2,11 +2,14 @@
  * Message protocol between the UI thread and the simulation worker.
  */
 import type { SimConfig } from '../sim/config';
+import type { ExperimentSpec, RunResult } from '../sim/experiment';
 import type { MetricsFrame } from '../sim/metrics';
 import type { SpawnMix } from '../sim/profiles';
 
 /** Settings the UI may change while the sim runs. */
-export type LiveConfig = Partial<Pick<SimConfig, 'sensorNoiseMult' | 'packetLoss' | 'malfunctionRate'>>;
+export type LiveConfig = Partial<
+  Pick<SimConfig, 'sensorNoiseMult' | 'packetLoss' | 'malfunctionRate' | 'cooperativePlanner'>
+>;
 
 export type ToWorker =
   | { type: 'init'; seed: number; count: number; spawnMix?: SpawnMix; config?: LiveConfig }
@@ -25,6 +28,7 @@ export type ToWorker =
 export type DepotInfo = { name: string; lat: number; lon: number };
 export type FenceInfo = { name: string; polygon: [number, number][] };
 export type HelipadInfo = { name: string; lat: number; lon: number };
+export type PowerlineInfo = { name: string; path: [number, number][] };
 
 /** One entry of the selected agent's track table: belief next to truth. */
 export type TrackInfo = {
@@ -51,7 +55,6 @@ export type SelectedInfo = {
   uid: number;
   profileId: number;
   typeName: string;
-  hostile: boolean;
   cooperative: boolean;
   btPath: string;
   batteryPct: number;
@@ -60,6 +63,10 @@ export type SelectedInfo = {
   headingDeg: number;
   sorties: number;
   homeDepot: string;
+  /** Planner the agent ran last tick ('rules' | 'orca'). */
+  planner: string;
+  /** On task and holding position (others route around it). */
+  holding: boolean;
   /** ENU metres */
   target: [number, number, number];
   /** True ENU position, m. */
@@ -86,8 +93,8 @@ export type Snapshot = {
   /** Agents occupy slots [0, slotCount). */
   slotCount: number;
   liveCount: number;
-  /** Live agents whose profile is hostile. */
-  hostileCount: number;
+  /** Live agents that are non-cooperative and broadcast no beacon. */
+  nonCoopCount: number;
   /** slotCount*3 ENU metres (transferred). */
   pos: Float32Array;
   /** slotCount (transferred). */
@@ -110,6 +117,7 @@ export type WorldMsg = {
   depots: DepotInfo[];
   fences: FenceInfo[];
   helipads: HelipadInfo[];
+  powerlines: PowerlineInfo[];
 };
 
 export type FromWorker =
@@ -117,3 +125,12 @@ export type FromWorker =
   | Snapshot
   | { type: 'metrics'; epoch: number; frame: MetricsFrame }
   | { type: 'csv'; epoch: number; csv: string };
+
+// --- experiment worker -------------------------------------------------------
+
+export type ExpToWorker = { type: 'start'; id: number; spec: ExperimentSpec } | { type: 'cancel' };
+
+export type ExpFromWorker =
+  | { type: 'progress'; id: number; run: number; runs: number; frac: number; elapsedMs: number }
+  | { type: 'result'; id: number; result: RunResult }
+  | { type: 'done'; id: number; elapsedMs: number };

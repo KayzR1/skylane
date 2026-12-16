@@ -10,20 +10,20 @@
  * load is spread evenly across ticks. Everything else runs every tick.
  *
  * The engine never special-cases a drone type. All behaviour is reached via
- * the agent's profile: `BRAINS[profile.brain]`, `PLANNERS[profile.planner]`,
+ * the agent's profile: `BRAINS[profile.brain]`, `PLANNERS[plannerFor(profile)]`,
  * and `profile.airframe` in the controller.
  */
 import { DEFAULT_CONFIG, type SimConfig } from './config';
 import { DURHAM_ORIGIN, LocalFrame } from './geo';
-import { DEFAULT_SPAWN_MIX, PROFILES, type SpawnMix, spawnWeights } from './profiles';
+import { DEFAULT_SPAWN_MIX, PLANNER_IDS, PROFILES, type SpawnMix, spawnWeights } from './profiles';
 import { Rng } from './rng';
-import { buildGeofences, buildHelipads, fenceAt } from './airspace';
+import { buildGeofences, buildHelipads, buildPowerlines, fenceAt } from './airspace';
 import { buildDepots } from './scenario';
 import { AgentState, Event, Flag, Malfunction } from './state';
 import type { AgentCtx, World } from './world';
 import type { BehaviorTree } from './brain/behaviorTree';
 import { controllerStep } from './brain/controller';
-import { PLANNERS } from './brain/planner';
+import { PLANNERS, plannerFor } from './brain/planner';
 import { Perception } from './brain/perception';
 import { SensorSystem } from './brain/sensors';
 import { BRAINS } from './brain/trees';
@@ -95,12 +95,14 @@ export class Engine {
     const frame = new LocalFrame(DURHAM_ORIGIN);
     this.world = {
       dt: cfg.dt ?? SIM_DT,
+      thinkInterval: (cfg.dt ?? SIM_DT) * (cfg.thinkEvery ?? 5),
       time: 0,
       tick: 0,
       frame,
       depots: buildDepots(frame),
       fences: buildGeofences(frame),
       helipads: buildHelipads(frame),
+      powerlines: buildPowerlines(frame),
       rng: new Rng(cfg.seed),
       config: { ...DEFAULT_CONFIG, ...cfg.config },
     };
@@ -184,7 +186,9 @@ export class Engine {
       }
 
       // plan → act
-      PLANNERS[ctx.profile.planner](ctx);
+      const planner = plannerFor(ctx.profile, w.config);
+      s.planner[i] = PLANNER_IDS.indexOf(planner);
+      PLANNERS[planner](ctx);
       controllerStep(ctx, w.dt);
 
       // Airspace bookkeeping: which no-fly zone (if any) the agent is in.

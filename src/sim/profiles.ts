@@ -20,8 +20,10 @@ export type BrainKind =
   | 'survey'
   | 'hobbyist'
   | 'heli'
-  | 'rogue';
-export type PlannerKind = 'direct' | 'orca';
+  | 'unauthorized';
+/** 'rules': direct flight + the simple slow-and-change-altitude rule. 'orca': priority-weighted ORCA. */
+export type PlannerKind = 'rules' | 'orca';
+export const PLANNER_IDS: readonly PlannerKind[] = ['rules', 'orca'];
 
 export type DroneProfile = {
   id: string;
@@ -73,7 +75,7 @@ export type DroneProfile = {
     patience: number;
     /**
      * Whether this aircraft gives way at all. Crewed aircraft, hobbyists and
-     * rogues never manoeuvre for others.
+     * unauthorized drones never manoeuvre for others.
      */
     yieldsRightOfWay: boolean;
   };
@@ -85,12 +87,6 @@ export type DroneProfile = {
   priority: number;
   /** Participates in cooperative deconfliction (beacons/mesh/ORCA). */
   cooperative: boolean;
-  /**
-   * Ground-truth intent: a hostile agent deliberately violates airspace rules.
-   * Other agents never read this (they must infer intent from what they sense);
-   * it exists for the UI, metrics and scenario configuration.
-   */
-  hostile: boolean;
   /**
    * Mission parameters consumed by the brain tree. Kept as data so variants
    * (e.g. a "heavy delivery" profile) need no new code.
@@ -146,12 +142,11 @@ export const PROFILES: readonly DroneProfile[] = [
     // helicopters in this scenario carry no transponder that drones can hear.
     sensors: { radarRange: 3000, posNoiseStd: 15, detectProb: 0.9, hasBeacon: false, beaconRateHz: 0, meshRadio: false },
     brain: 'heli',
-    planner: 'direct', // crewed: see-and-avoid, does not run ORCA
+    planner: 'rules', // crewed: see-and-avoid, never yields to drones
     personality: { safetyMargin: 150, reactionHorizonSec: 30, climbVsTurnBias: 0.3, patience: 0.2, yieldsRightOfWay: false },
     reliability: { malfunctionMult: 0 },
     priority: 100,
     cooperative: false,
-    hostile: false,
     mission: { cruiseAltMin: 150, cruiseAltMax: 300, cruiseSpeed: 60, workAlt: 0, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 900, operatingRadius: 40_000 },
     visual: { color: [255, 70, 70], icon: 'helicopter', trailStyle: 'long' },
   },
@@ -177,7 +172,6 @@ export const PROFILES: readonly DroneProfile[] = [
     reliability: { malfunctionMult: 1 },
     priority: 80,
     cooperative: true,
-    hostile: false,
     mission: { cruiseAltMin: 90, cruiseAltMax: 120, cruiseSpeed: 28, workAlt: 10, dwellSec: 10, reserveFrac: 0.25, turnaroundSec: 120, operatingRadius: 30_000 },
     visual: { color: [255, 255, 255], icon: 'cross', trailStyle: 'smooth' },
   },
@@ -203,7 +197,6 @@ export const PROFILES: readonly DroneProfile[] = [
     reliability: { malfunctionMult: 1 },
     priority: 70,
     cooperative: true,
-    hostile: false,
     mission: { cruiseAltMin: 40, cruiseAltMax: 80, cruiseSpeed: 12, workAlt: 30, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 300, operatingRadius: 30_000 },
     visual: { color: [255, 160, 0], icon: 'search', trailStyle: 'long' },
   },
@@ -213,24 +206,24 @@ export const PROFILES: readonly DroneProfile[] = [
     shortName: 'Inspection',
     airframe: {
       kind: 'multirotor',
-      maxSpeed: 15,
+      maxSpeed: 16,
       minSpeed: 0,
       maxAccel: 3,
       maxTurnRate: 100 * deg,
       minTurnRadius: 0,
       maxClimbRate: 4,
-      batteryWh: 300,
+      batteryWh: 500,
       drainModel: { baseW: 250, perMpsW: 8 },
     },
     sensors: { radarRange: 300, posNoiseStd: 2, detectProb: 0.9, hasBeacon: true, beaconRateHz: 1, meshRadio: true },
     brain: 'inspection',
     planner: 'orca',
-    personality: { safetyMargin: 20, reactionHorizonSec: 8, climbVsTurnBias: 0.6, patience: 0.8, yieldsRightOfWay: true },
+    personality: { safetyMargin: 40, reactionHorizonSec: 8, climbVsTurnBias: 0.6, patience: 0.8, yieldsRightOfWay: true },
     reliability: { malfunctionMult: 1 },
     priority: 50,
     cooperative: true,
-    hostile: false,
-    mission: { cruiseAltMin: 40, cruiseAltMax: 60, cruiseSpeed: 10, workAlt: 25, dwellSec: 120, reserveFrac: 0.25, turnaroundSec: 600, operatingRadius: 30_000 },
+    // Scans ~15 m above 35–40 m transmission towers, i.e. inside the shared low-altitude band.
+    mission: { cruiseAltMin: 60, cruiseAltMax: 90, cruiseSpeed: 14, workAlt: 55, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 600, operatingRadius: 30_000 },
     visual: { color: [170, 120, 255], icon: 'eye', trailStyle: 'jittery' },
   },
   {
@@ -255,7 +248,6 @@ export const PROFILES: readonly DroneProfile[] = [
     reliability: { malfunctionMult: 1 },
     priority: 40,
     cooperative: true,
-    hostile: false,
     mission: { cruiseAltMin: 100, cruiseAltMax: 120, cruiseSpeed: 20, workAlt: 110, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 900, operatingRadius: 30_000 },
     visual: { color: [80, 220, 120], icon: 'plane', trailStyle: 'long' },
   },
@@ -276,12 +268,11 @@ export const PROFILES: readonly DroneProfile[] = [
     },
     sensors: { radarRange: 400, posNoiseStd: 3, detectProb: 0.9, hasBeacon: true, beaconRateHz: 1, meshRadio: true },
     brain: 'delivery',
-    planner: 'direct', // TODO(weekend 3): switch to 'orca' once avoidance lands
+    planner: 'orca',
     personality: { safetyMargin: 60, reactionHorizonSec: 12, climbVsTurnBias: 0.5, patience: 0.5, yieldsRightOfWay: true },
     reliability: { malfunctionMult: 1 },
     priority: 30,
     cooperative: true,
-    hostile: false,
     mission: { cruiseAltMin: 60, cruiseAltMax: 120, cruiseSpeed: 22, workAlt: 15, dwellSec: 3, reserveFrac: 0.2, turnaroundSec: 60, operatingRadius: 30_000 },
     visual: { color: [56, 189, 248], icon: 'package', trailStyle: 'smooth' },
   },
@@ -302,19 +293,18 @@ export const PROFILES: readonly DroneProfile[] = [
     },
     sensors: { radarRange: 0, posNoiseStd: 8, detectProb: 0, hasBeacon: false, beaconRateHz: 0, meshRadio: false },
     brain: 'hobbyist',
-    planner: 'direct',
+    planner: 'rules',
     personality: { safetyMargin: 0, reactionHorizonSec: 0, climbVsTurnBias: 0.5, patience: 0, yieldsRightOfWay: false },
     reliability: { malfunctionMult: 2 },
     priority: 10,
     cooperative: false,
-    hostile: false,
     mission: { cruiseAltMin: 20, cruiseAltMax: 110, cruiseSpeed: 10, workAlt: 50, dwellSec: 40, reserveFrac: 0.2, turnaroundSec: 1800, operatingRadius: 28_000 },
     visual: { color: [250, 204, 21], icon: 'gamepad', trailStyle: 'jittery' },
   },
   {
-    id: 'rogue',
-    name: 'Rogue intruder (hostile, non-cooperative)',
-    shortName: 'Rogue',
+    id: 'unauthorized',
+    name: 'Unauthorized drone (non-cooperative)',
+    shortName: 'Unauthorized',
     airframe: {
       kind: 'multirotor',
       maxSpeed: 22,
@@ -326,15 +316,14 @@ export const PROFILES: readonly DroneProfile[] = [
       batteryWh: 120,
       drainModel: { baseW: 180, perMpsW: 6 },
     },
-    // No transponder or mesh; it may carry a camera but does not deconflict.
+    // No Remote ID or mesh radio, and no detect-and-avoid.
     sensors: { radarRange: 0, posNoiseStd: 5, detectProb: 0, hasBeacon: false, beaconRateHz: 0, meshRadio: false },
-    brain: 'rogue',
-    planner: 'direct', // never yields
+    brain: 'unauthorized',
+    planner: 'rules', // never yields
     personality: { safetyMargin: 0, reactionHorizonSec: 0, climbVsTurnBias: 0.5, patience: 0, yieldsRightOfWay: false },
     reliability: { malfunctionMult: 1 },
     priority: 0,
     cooperative: false,
-    hostile: true,
     // cruise band deliberately straddles the 120 m (400 ft) legal ceiling
     mission: { cruiseAltMin: 30, cruiseAltMax: 180, cruiseSpeed: 18, workAlt: 60, dwellSec: 240, reserveFrac: 0.3, turnaroundSec: 600, operatingRadius: 30_000 },
     visual: { color: [236, 72, 153], icon: 'warning', trailStyle: 'jittery' },
@@ -355,20 +344,11 @@ export function profileIndex(id: string): number {
 /** Relative spawn weights keyed by profile id. Missing ids spawn with weight 0. */
 export type SpawnMix = Partial<Record<string, number>>;
 
-/** Default share of hostile (rogue) agents in the population. */
-export const DEFAULT_HOSTILE_FRACTION = 0.05;
-
-/** Delivery traffic with a minority of rogue intruders. */
-export function makeSpawnMix(hostileFraction: number): SpawnMix {
-  const h = Math.max(0, Math.min(1, hostileFraction));
-  return { delivery: 1 - h, rogue: h };
-}
-
-/** Default mixed traffic: mostly deliveries, some hobbyists, a few medevac helicopters, rogues. */
-export const DEFAULT_SPAWN_MIX: SpawnMix = { delivery: 85, hobbyist: 8, heli: 2, rogue: 5 };
+/** Default mixed traffic: mostly deliveries, some hobbyists, a few medevac helicopters, unauthorized drones. */
+export const DEFAULT_SPAWN_MIX: SpawnMix = { delivery: 80, medical: 3, inspection: 2, hobbyist: 8, heli: 2, unauthorized: 5 };
 
 /** Brains that have a real implementation (the UI disables the others). */
-export const IMPLEMENTED_BRAINS: readonly string[] = ['delivery', 'hobbyist', 'heli', 'rogue'];
+export const IMPLEMENTED_BRAINS: readonly string[] = ['delivery', 'medical', 'inspection', 'hobbyist', 'heli', 'unauthorized'];
 
 /** Convert a SpawnMix into a weight array aligned with PROFILES. */
 export function spawnWeights(mix: SpawnMix): Float64Array {

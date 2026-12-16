@@ -20,6 +20,11 @@ export const Flag = {
   Grounded: 1 << 1,
   /** Brain asks the engine to retire this agent and launch a fresh one. */
   Respawn: 1 << 2,
+  /**
+   * Agent is working in place (e.g. inspecting) and will not manoeuvre for
+   * others. It announces this in its beacon so others route around it.
+   */
+  HoldingPosition: 1 << 3,
 } as const;
 
 /**
@@ -33,6 +38,8 @@ export const Event = {
   GroundImpact: 1 << 3,
   MalfunctionStart: 1 << 4,
   FenceEnter: 1 << 5,
+  /** Payload handed over at the objective (time-to-delivery = now − missionStart). */
+  Delivered: 1 << 6,
 } as const;
 
 /** AgentState.malfKind values. */
@@ -120,8 +127,10 @@ export class AgentState {
   readonly statAvoid: Uint32Array;
   /** 1 while the planner is executing an avoidance manoeuvre. */
   readonly avoiding: Uint8Array;
-  /** FOR EVALUATION ONLY: true slot of the aircraft being avoided. */
-  readonly avoidTruth: Int32Array;
+  /** Track (index into `tracks`) the current avoidance is reacting to, or -1. */
+  readonly avoidTrack: Int32Array;
+  /** Planner the agent ran this tick (index into PLANNER_IDS). */
+  readonly planner: Uint8Array;
   /** 1 if the current avoidance gives way to known higher-priority traffic. */
   readonly avoidYield: Uint8Array;
   /** Scheduled malfunction for this flight (see `Malfunction`). */
@@ -166,7 +175,8 @@ export class AgentState {
     this.statEnergy = new Float32Array(capacity);
     this.statAvoid = new Uint32Array(capacity);
     this.avoiding = new Uint8Array(capacity);
-    this.avoidTruth = new Int32Array(capacity);
+    this.avoidTrack = new Int32Array(capacity);
+    this.planner = new Uint8Array(capacity);
     this.avoidYield = new Uint8Array(capacity);
     this.malfKind = new Uint8Array(capacity);
     this.malfAt = new Float64Array(capacity);
@@ -194,7 +204,8 @@ export class AgentState {
     for (const a of [this.events, this.missionActive, this.missionOk, this.avoiding, this.avoidYield, this.malfKind, this.malfActive]) a[i] = 0;
     for (const a of [this.missionStart, this.missionDist, this.missionEnergy, this.idealDist, this.idealTime, this.statDist, this.statEnergy, this.malfAt]) a[i] = 0;
     this.statAvoid[i] = 0;
-    this.avoidTruth[i] = -1;
+    this.avoidTrack[i] = -1;
+    this.planner[i] = 0;
     this.fenceIn[i] = -1;
     for (const v of [this.pos, this.vel, this.target, this.desiredVel, this.objective, this.homePos]) {
       v[3 * i] = v[3 * i + 1] = v[3 * i + 2] = 0;

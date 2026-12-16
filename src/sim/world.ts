@@ -2,7 +2,7 @@
  * Shared, read-mostly world context handed to every brain module, plus the
  * per-agent context object the pipeline passes around.
  */
-import type { Geofence, Helipad } from './airspace';
+import type { Geofence, Helipad, Powerline } from './airspace';
 import type { SimConfig } from './config';
 import type { LocalFrame } from './geo';
 import type { DroneProfile } from './profiles';
@@ -24,6 +24,8 @@ export type Depot = {
 export type World = {
   /** Fixed simulation timestep, s. */
   readonly dt: number;
+  /** Seconds between an agent's think-steps (sense → believe → decide). */
+  readonly thinkInterval: number;
   /** Simulation time, s. */
   time: number;
   /** Tick counter. */
@@ -34,6 +36,8 @@ export type World = {
   readonly fences: readonly Geofence[];
   /** Hospital helipads (crewed medevac routes). */
   readonly helipads: readonly Helipad[];
+  /** Powerline corridors (inspection assets). */
+  readonly powerlines: readonly Powerline[];
   /** Single seeded RNG; agents draw from it in deterministic index order. */
   readonly rng: Rng;
   /** Environment / chaos parameters (mutable at runtime). */
