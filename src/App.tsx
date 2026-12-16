@@ -43,6 +43,7 @@ const INITIAL_CHAOS: Required<LiveConfig> = {
   sensorNoiseMult: DEFAULT_CONFIG.sensorNoiseMult,
   packetLoss: DEFAULT_CONFIG.packetLoss,
   malfunctionRate: DEFAULT_CONFIG.malfunctionRate,
+  cooperativePlanner: DEFAULT_CONFIG.cooperativePlanner,
 };
 
 export default function App() {

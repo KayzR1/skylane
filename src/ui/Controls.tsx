@@ -4,7 +4,7 @@
  * toggles.
  */
 import { useState } from 'react';
-import { IMPLEMENTED_BRAINS, PROFILES, type SpawnMix } from '../sim/profiles';
+import { IMPLEMENTED_BRAINS, type PlannerKind, PROFILES, type SpawnMix } from '../sim/profiles';
 import type { LiveConfig } from '../worker/protocol';
 import type { LayerToggles } from './MapView';
 
@@ -67,6 +67,17 @@ export function Controls(p: Props) {
           Aircraft <b>{p.count}</b>
         </span>
         <input type="range" min={50} max={2000} step={50} value={p.count} onChange={(e) => p.onCount(+e.target.value)} />
+      </label>
+
+      <label className="select" title="Collision-avoidance planner run by every cooperative aircraft. Applied live.">
+        <span>Planner (cooperative)</span>
+        <select
+          value={p.chaos.cooperativePlanner}
+          onChange={(e) => p.onChaos({ cooperativePlanner: e.target.value as PlannerKind })}
+        >
+          <option value="orca">ORCA (priority-weighted)</option>
+          <option value="rules">Rules (slow + change altitude)</option>
+        </select>
       </label>
 
       <label>

@@ -142,3 +142,8 @@ table.metrics th:first-child, table.metrics td:first-child, table.metrics .left 
 .table-wrap { overflow-x: auto; max-height: 180px; overflow-y: auto; }
 table.metrics tr.total td { border-top: 1px solid var(--border); font-weight: 600; }
 table.metrics td.nodes { color: var(--muted); white-space: normal; font-size: 11px; }
+
+.controls select {
+  background: rgba(2, 6, 23, 0.6); color: var(--text);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 6px; font: inherit;
+}

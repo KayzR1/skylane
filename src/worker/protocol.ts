@@ -6,7 +6,9 @@ import type { MetricsFrame } from '../sim/metrics';
 import type { SpawnMix } from '../sim/profiles';
 
 /** Settings the UI may change while the sim runs. */
-export type LiveConfig = Partial<Pick<SimConfig, 'sensorNoiseMult' | 'packetLoss' | 'malfunctionRate'>>;
+export type LiveConfig = Partial<
+  Pick<SimConfig, 'sensorNoiseMult' | 'packetLoss' | 'malfunctionRate' | 'cooperativePlanner'>
+>;
 
 export type ToWorker =
   | { type: 'init'; seed: number; count: number; spawnMix?: SpawnMix; config?: LiveConfig }
