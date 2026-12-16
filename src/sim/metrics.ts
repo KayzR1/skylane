@@ -8,7 +8,7 @@
  * the CSV export.
  *
  * Metrics read evaluation-only truth (true positions, `truthSlot`,
- * `avoidTruth`) that the brains never see, and never consume the world RNG,
+ * track `truthSlot`s) that the brains never see, and never consume the world RNG,
  * so attaching them does not change the simulation.
  *
  * Definitions (see README "Metrics" for the full table):
@@ -205,7 +205,9 @@ export class Metrics implements SimObserver {
     if (ev & Event.AvoidStart) {
       this.add(g, F.avoidances);
       if (s.avoidYield[i]) this.add(g, F.yieldsGiven);
-      const j = s.avoidTruth[i];
+      // Evaluation side: resolve the avoided track to the true aircraft.
+      const t = s.avoidTrack[i];
+      const j = t >= 0 ? s.tracks.truthSlot[t] : -1;
       if (j >= 0 && s.alive[j]) this.add(s.profileId[j], F.yieldsReceived);
     }
     if (ev & Event.FenceEnter) this.add(g, F.geofenceEntries);

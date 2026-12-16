@@ -21,7 +21,9 @@ export type BrainKind =
   | 'hobbyist'
   | 'heli'
   | 'unauthorized';
-export type PlannerKind = 'direct' | 'orca';
+/** 'rules': direct flight + the simple slow-and-change-altitude rule. 'orca': priority-weighted ORCA. */
+export type PlannerKind = 'rules' | 'orca';
+export const PLANNER_IDS: readonly PlannerKind[] = ['rules', 'orca'];
 
 export type DroneProfile = {
   id: string;
@@ -140,7 +142,7 @@ export const PROFILES: readonly DroneProfile[] = [
     // helicopters in this scenario carry no transponder that drones can hear.
     sensors: { radarRange: 3000, posNoiseStd: 15, detectProb: 0.9, hasBeacon: false, beaconRateHz: 0, meshRadio: false },
     brain: 'heli',
-    planner: 'direct', // crewed: see-and-avoid, does not run ORCA
+    planner: 'rules', // crewed: see-and-avoid, never yields to drones
     personality: { safetyMargin: 150, reactionHorizonSec: 30, climbVsTurnBias: 0.3, patience: 0.2, yieldsRightOfWay: false },
     reliability: { malfunctionMult: 0 },
     priority: 100,
@@ -265,7 +267,7 @@ export const PROFILES: readonly DroneProfile[] = [
     },
     sensors: { radarRange: 400, posNoiseStd: 3, detectProb: 0.9, hasBeacon: true, beaconRateHz: 1, meshRadio: true },
     brain: 'delivery',
-    planner: 'direct', // TODO(weekend 3): switch to 'orca' once avoidance lands
+    planner: 'orca',
     personality: { safetyMargin: 60, reactionHorizonSec: 12, climbVsTurnBias: 0.5, patience: 0.5, yieldsRightOfWay: true },
     reliability: { malfunctionMult: 1 },
     priority: 30,
@@ -290,7 +292,7 @@ export const PROFILES: readonly DroneProfile[] = [
     },
     sensors: { radarRange: 0, posNoiseStd: 8, detectProb: 0, hasBeacon: false, beaconRateHz: 0, meshRadio: false },
     brain: 'hobbyist',
-    planner: 'direct',
+    planner: 'rules',
     personality: { safetyMargin: 0, reactionHorizonSec: 0, climbVsTurnBias: 0.5, patience: 0, yieldsRightOfWay: false },
     reliability: { malfunctionMult: 2 },
     priority: 10,
@@ -316,7 +318,7 @@ export const PROFILES: readonly DroneProfile[] = [
     // No Remote ID or mesh radio, and no detect-and-avoid.
     sensors: { radarRange: 0, posNoiseStd: 5, detectProb: 0, hasBeacon: false, beaconRateHz: 0, meshRadio: false },
     brain: 'unauthorized',
-    planner: 'direct', // never yields
+    planner: 'rules', // never yields
     personality: { safetyMargin: 0, reactionHorizonSec: 0, climbVsTurnBias: 0.5, patience: 0, yieldsRightOfWay: false },
     reliability: { malfunctionMult: 1 },
     priority: 0,

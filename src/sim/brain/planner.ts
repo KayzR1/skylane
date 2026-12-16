@@ -2,7 +2,7 @@
  * PLAN stage: turn the brain's waypoint (`target`, `targetSpeed`) into a
  * desired velocity for the controller.
  *
- * 1. 'direct' steering: straight at the target. Horizontal and vertical
+ * 1. Direct steering: straight at the target. Horizontal and vertical
  *    channels are handled separately so a long, shallow leg still climbs
  *    promptly, and each follows a stopping-distance profile v = sqrt(2·a·d).
  * 2. Geofence skirting (cooperative aircraft only): if the next ~20 s of the
@@ -15,10 +15,15 @@
  *    Known lower-priority traffic is expected to give way and is ignored;
  *    anonymous (radar-only) traffic is always treated as a threat.
  *
- * Priority-weighted ORCA replaces (3) in weekend 3.
+ * Two planners are registered: 'rules' = 1 + 2 + 3, and 'orca' = 1 + 2 +
+ * priority-weighted ORCA (orca.ts) + a reachability clamp. Cooperative
+ * aircraft run whichever `config.cooperativePlanner` names (switchable live);
+ * others run their profile's planner.
  */
 import { insideFence } from '../airspace';
-import { type PlannerKind, PROFILES } from '../profiles';
+import type { SimConfig } from '../config';
+import { type DroneProfile, type PlannerKind, PROFILES } from '../profiles';
+import { clampReachable, orcaAvoid } from './orca';
 import { Event } from '../state';
 import type { AgentCtx } from '../world';
 import { UNKNOWN_PROFILE } from './perception';
@@ -163,7 +168,7 @@ export function avoidConflicts(ctx: AgentCtx): void {
     // A yield gives way to traffic with right of way: higher priority, or an
     // unidentified (radar-only) aircraft, which is assumed to have it.
     s.avoidYield[i] = pid === UNKNOWN_PROFILE || PROFILES[pid].priority > profile.priority ? 1 : 0;
-    s.avoidTruth[i] = tt.truthSlot[bestTrack];
+    s.avoidTrack[i] = bestTrack;
   }
 }
 
@@ -173,7 +178,19 @@ function planWithRules(ctx: AgentCtx): void {
   if (ctx.profile.personality.yieldsRightOfWay) avoidConflicts(ctx);
 }
 
+function planWithOrca(ctx: AgentCtx): void {
+  planDirect(ctx);
+  if (ctx.profile.cooperative) skirtGeofences(ctx);
+  orcaAvoid(ctx);
+  clampReachable(ctx);
+}
+
 export const PLANNERS: Record<PlannerKind, (ctx: AgentCtx) => void> = {
-  direct: planWithRules,
-  orca: planWithRules, // TODO(weekend 3): priority-weighted ORCA
+  rules: planWithRules,
+  orca: planWithOrca,
 };
+
+/** The planner an aircraft of this profile runs under the current config. */
+export function plannerFor(profile: DroneProfile, config: SimConfig): PlannerKind {
+  return profile.cooperative ? config.cooperativePlanner : profile.planner;
+}

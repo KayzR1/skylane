@@ -3,6 +3,8 @@
  * thresholds used by metrics. Profiles describe *aircraft*; this describes the
  * *environment* they fly in. Everything here can change while the sim runs.
  */
+import type { PlannerKind } from './profiles';
+
 export type SimConfig = {
   /** Multiplies every profile's sensors.posNoiseStd. */
   sensorNoiseMult: number;
@@ -23,6 +25,15 @@ export type SimConfig = {
   sepVertical: number;
   /** Separation is only assessed for aircraft above this altitude (en-route airspace), m. */
   sepMinAltitude: number;
+  /** Planner every cooperative aircraft runs (non-cooperative ones keep their profile's). */
+  cooperativePlanner: PlannerKind;
+  /** ORCA: inflate the combined radius by k·σ of the neighbour's track. */
+  orcaSigmaK: number;
+  /** ORCA: radius assumed for a neighbour whose type is unknown (radar-only), m. */
+  orcaUnknownRadius: number;
+  /** ORCA: velocities are clamped to keep cruise within [floor, ceiling] unless the mission targets outside it, m. */
+  altitudeFloor: number;
+  altitudeCeiling: number;
 };
 
 export const DEFAULT_CONFIG: Readonly<SimConfig> = {
@@ -36,4 +47,9 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   sepHorizontal: 50,
   sepVertical: 15,
   sepMinAltitude: 30,
+  cooperativePlanner: 'orca',
+  orcaSigmaK: 2,
+  orcaUnknownRadius: 30,
+  altitudeFloor: 20,
+  altitudeCeiling: 120,
 };

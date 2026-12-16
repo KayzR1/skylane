@@ -23,7 +23,7 @@ import { PROFILES } from '../profiles';
 import { SpatialHash } from '../spatialHash';
 import { Flag, type AgentState } from '../state';
 import type { AgentCtx } from '../world';
-import { ObsKind, type Perception } from './perception';
+import { BeaconStatus, ObsKind, type Perception } from './perception';
 
 /** Packets buffered per receiver between think-steps. */
 const INBOX = 32;
@@ -48,6 +48,7 @@ export class SensorSystem {
   private readonly ibUid: Int32Array;
   private readonly ibSlot: Int32Array;
   private readonly ibProfile: Uint8Array;
+  private readonly ibStatus: Uint8Array;
   private readonly ibDeliver: Float64Array;
   private readonly ibSent: Float64Array;
   private readonly ibPV: Float32Array; // 6 per entry: pos + vel
@@ -62,6 +63,7 @@ export class SensorSystem {
     this.ibUid = new Int32Array(capacity * INBOX);
     this.ibSlot = new Int32Array(capacity * INBOX);
     this.ibProfile = new Uint8Array(capacity * INBOX);
+    this.ibStatus = new Uint8Array(capacity * INBOX);
     this.ibDeliver = new Float64Array(capacity * INBOX);
     this.ibSent = new Float64Array(capacity * INBOX);
     this.ibPV = new Float32Array(capacity * INBOX * 6);
@@ -111,6 +113,7 @@ export class SensorSystem {
       this.ibUid[e] = s.uid[i];
       this.ibSlot[e] = i;
       this.ibProfile[e] = s.profileId[i];
+      this.ibStatus[e] = s.flags[i] & Flag.HoldingPosition ? BeaconStatus.HoldingPosition : 0;
       this.ibSent[e] = now;
       this.ibDeliver[e] = now + cfg.beaconLatencySec;
       for (let a = 0; a < 3; a++) {
@@ -159,6 +162,7 @@ export class SensorSystem {
         o.z = s.pos[3 * j + 2] + world.rng.normal(0, std);
         o.vx = o.vy = o.vz = 0;
         o.profileId = 255;
+        o.status = 0;
         o.time = now;
         o.truthSlot = j;
       }
@@ -183,6 +187,7 @@ export class SensorSystem {
       o.vy = this.ibPV[6 * e + 4];
       o.vz = this.ibPV[6 * e + 5];
       o.profileId = this.ibProfile[e];
+      o.status = this.ibStatus[e];
       o.time = now;
       o.truthSlot = this.ibSlot[e];
     }

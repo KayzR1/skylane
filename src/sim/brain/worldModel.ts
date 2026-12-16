@@ -73,6 +73,7 @@ function startTrack(
   tt.active[t] = 1;
   tt.sourceId[t] = o.sourceId;
   tt.profileId[t] = o.profileId;
+  tt.status[t] = o.status;
   tt.lastKind[t] = o.kind;
   const beacon = o.kind === ObsKind.Beacon;
   kfInit(
@@ -102,6 +103,7 @@ function applyUpdate(tt: TrackTable, t: number, o: Observation, now: number, R: 
   if (o.kind === ObsKind.Beacon) {
     kfUpdateVel(tt.x, tt.P, 6 * t, 9 * t, o.vx, o.vy, o.vz, BEACON_VEL_STD ** 2);
     tt.profileId[t] = o.profileId;
+    tt.status[t] = o.status;
   }
   tt.lastKind[t] = o.kind;
   tt.lastUpdate[t] = now;

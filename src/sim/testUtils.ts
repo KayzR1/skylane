@@ -16,6 +16,7 @@ export function makeCtx(capacity = 4, seed = 1, profileIdx = 0): AgentCtx {
     fences: [],
     helipads: [],
     rng: new Rng(seed),
+    thinkInterval: 0.5,
     config: { ...DEFAULT_CONFIG },
   };
   return { s: new AgentState(capacity), i: 0, profile: PROFILES[profileIdx], world };

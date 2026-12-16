@@ -24,6 +24,8 @@ export type Depot = {
 export type World = {
   /** Fixed simulation timestep, s. */
   readonly dt: number;
+  /** Seconds between an agent's think-steps (sense → believe → decide). */
+  readonly thinkInterval: number;
   /** Simulation time, s. */
   time: number;
   /** Tick counter. */
