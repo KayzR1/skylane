@@ -2,6 +2,7 @@
  * Message protocol between the UI thread and the simulation worker.
  */
 import type { SimConfig } from '../sim/config';
+import type { ExperimentSpec, RunResult } from '../sim/experiment';
 import type { MetricsFrame } from '../sim/metrics';
 import type { SpawnMix } from '../sim/profiles';
 
@@ -124,3 +125,12 @@ export type FromWorker =
   | Snapshot
   | { type: 'metrics'; epoch: number; frame: MetricsFrame }
   | { type: 'csv'; epoch: number; csv: string };
+
+// --- experiment worker -------------------------------------------------------
+
+export type ExpToWorker = { type: 'start'; id: number; spec: ExperimentSpec } | { type: 'cancel' };
+
+export type ExpFromWorker =
+  | { type: 'progress'; id: number; run: number; runs: number; frac: number; elapsedMs: number }
+  | { type: 'result'; id: number; result: RunResult }
+  | { type: 'done'; id: number; elapsedMs: number };

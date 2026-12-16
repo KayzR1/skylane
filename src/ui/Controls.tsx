@@ -27,6 +27,7 @@ type Props = {
   onChaos: (c: LiveConfig) => void;
   onToggles: (t: LayerToggles) => void;
   onReset: (seed: number) => void;
+  onExperiments: () => void;
 };
 
 const LAYER_LABELS: [keyof LayerToggles, string][] = [
@@ -194,6 +195,10 @@ export function Controls(p: Props) {
           🎲
         </button>
       </div>
+
+      <button className="wide" onClick={p.onExperiments} title="Run planner × chaos sweeps headlessly and compare">
+        Experiment runner…
+      </button>
     </div>
   );
 }

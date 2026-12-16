@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnalyticsPanel } from './ui/AnalyticsPanel';
 import { Controls } from './ui/Controls';
+import { ExperimentPanel } from './ui/ExperimentPanel';
 import { Hud } from './ui/Hud';
 import { InspectorPanel } from './ui/InspectorPanel';
 import { type LayerToggles, MapView } from './ui/MapView';
@@ -59,6 +60,8 @@ export default function App() {
   const [chaos, setChaos] = useState(INITIAL_CHAOS);
   const [toggles, setToggles] = useState<LayerToggles>({ trails: true, sensors: true, tracks: true, geofences: true });
   const [fps, setFps] = useState(0);
+  const [expOpen, setExpOpen] = useState(false);
+  const [expMounted, setExpMounted] = useState(false);
 
   // One worker per mount (StrictMode mounts twice in dev; the cleanup handles it).
   useEffect(() => {
@@ -129,12 +132,22 @@ export default function App() {
           client.send({ type: 'config', config: c });
         }}
         onToggles={setToggles}
+        onExperiments={() => {
+          setExpMounted(true);
+          setExpOpen(true);
+        }}
         onReset={(s) => {
           setSeed(s);
           client.send({ type: 'reset', seed: s, count, spawnMix: mix });
         }}
       />
       <AnalyticsPanel client={client} />
+      {/* Kept mounted once opened so a running experiment survives closing the dialog. */}
+      {expMounted && (
+        <div hidden={!expOpen}>
+          <ExperimentPanel mix={mix} chaos={chaos} defaultCount={count} onClose={() => setExpOpen(false)} />
+        </div>
+      )}
       {snap?.selected && (
         <InspectorPanel
           info={snap.selected}

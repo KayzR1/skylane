@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL, F, isPlannerGroup, METRIC_FIELDS, type MetricKey, type MetricsFrame, NF, NG } from '../sim/metrics';
 import { PLANNER_IDS, PROFILES } from '../sim/profiles';
+import { CAUSES, CauseBar, PLANNER_COLOR, PLANNER_LABEL } from './legend';
 import type { SimClient } from './simClient';
 
 const TABS: { id: string; label: string; cols: MetricKey[] }[] = [
@@ -28,36 +29,6 @@ const TABS: { id: string; label: string; cols: MetricKey[] }[] = [
   { id: 'perception', label: 'Perception', cols: ['detectLatency', 'trackError', 'beaconLoss'] },
 ];
 
-/** LoS attribution categories, in stacking order. */
-const CAUSES: { key: MetricKey; label: string; color: string; help: string }[] = [
-  { key: 'losSensingMiss', label: 'Sensing miss', color: '#60a5fa', help: 'no track of the other aircraft' },
-  { key: 'losBeliefError', label: 'Belief error', color: '#fbbf24', help: 'track position off by more than the threshold' },
-  { key: 'losPlanningFailure', label: 'Planning failure', color: '#f87171', help: 'good track, separation still lost' },
-];
-
-/** Stacked 100 % bar of one group's LoS attributions. */
-function CauseBar({ v, g }: { v: Float64Array; g: number }) {
-  const vals = CAUSES.map((c) => v[g * NF + F[c.key]]);
-  const total = vals.reduce((a, b) => a + b, 0);
-  if (!(total > 0)) return <span className="muted">no LoS yet</span>;
-  const tip = CAUSES.map((c, k) => `${c.label} ${Math.round((100 * vals[k]) / total)}% (${vals[k]})`).join(' · ');
-  let x = 0;
-  return (
-    <svg className="causebar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label={tip}>
-      <title>{tip}</title>
-      {CAUSES.map((c, k) => {
-        const w = (100 * vals[k]) / total;
-        // 1-unit gap between segments so adjacent colours stay distinguishable.
-        const r = w > 0 ? <rect key={c.key} x={x} y={0} width={Math.max(0.5, w - 0.8)} height={10} rx={0.8} fill={c.color} /> : null;
-        x += w;
-        return r;
-      })}
-    </svg>
-  );
-}
-
-const PLANNER_LABEL: Record<string, string> = { rules: 'Rules planner', orca: 'ORCA planner' };
-const PLANNER_COLOR: Record<string, string> = { rules: '#fb923c', orca: '#22d3ee' };
 const plannerOf = (g: number) => PLANNER_IDS[g - PROFILES.length];
 
 const SHORT: Partial<Record<MetricKey, string>> = {
@@ -377,7 +348,7 @@ export function AnalyticsPanel({ client }: { client: SimClient }) {
                     ))}
                     {tab === 'attribution' && (
                       <td className="left cause">
-                        <CauseBar v={last.v} g={g} />
+                        <CauseBar vals={CAUSES.map((c) => last.v[g * NF + F[c.key]])} />
                       </td>
                     )}
                     {tab === 'fleet' && (
