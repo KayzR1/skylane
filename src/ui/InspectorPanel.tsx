@@ -40,7 +40,7 @@ export function InspectorPanel({ info, simTime, onClose, onInject }: Props) {
         <div>
           <div className="name">Drone #{info.uid}</div>
           <div className="sub">{info.typeName}</div>
-          {info.hostile && <div className="badge hostile">HOSTILE · no Remote ID</div>}
+          {!info.cooperative && !info.hasBeacon && <div className="badge noncoop">NON-COOPERATIVE · no Remote ID</div>}
           {malf.active && <div className="badge malf">MALFUNCTION · {MALF_LABEL[malf.kind]}</div>}
           {info.fence && <div className="badge fence">IN NO-FLY ZONE · {info.fence}</div>}
         </div>

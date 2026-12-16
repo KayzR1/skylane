@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Engine } from './engine';
-import { PROFILES, makeSpawnMix } from './profiles';
+import { PROFILES } from './profiles';
 import { Flag } from './state';
 
 const DELIVERY_ONLY = { delivery: 1 };
-const ROGUE_ONLY = { rogue: 1 };
+const UNAUTHORIZED_ONLY = { unauthorized: 1 };
 
 function fingerprint(e: Engine): number {
   let h = 0;
@@ -64,16 +64,16 @@ describe('engine', () => {
     expect(e.state.pos[2]).toBe(0);
   });
 
-  it('spawns roughly the requested share of hostile agents', () => {
-    const e = new Engine({ seed: 11, count: 2000, spawnMix: makeSpawnMix(0.1) });
-    let hostile = 0;
-    for (let i = 0; i < e.slotCount; i++) if (PROFILES[e.state.profileId[i]].hostile) hostile++;
-    expect(hostile).toBeGreaterThan(150);
-    expect(hostile).toBeLessThan(250);
+  it('spawns roughly the requested share of each type', () => {
+    const e = new Engine({ seed: 11, count: 2000, spawnMix: { delivery: 9, unauthorized: 1 } });
+    let n = 0;
+    for (let i = 0; i < e.slotCount; i++) if (PROFILES[e.state.profileId[i]].id === 'unauthorized') n++;
+    expect(n).toBeGreaterThan(150);
+    expect(n).toBeLessThan(250);
   });
 
-  it('rogue intruders fly full incursions: ingress, loiter near the objective, egress', () => {
-    const e = new Engine({ seed: 5, count: 20, spawnMix: ROGUE_ONLY });
+  it('unauthorized drones fly full flights: transit, loiter near the objective, return', () => {
+    const e = new Engine({ seed: 5, count: 20, spawnMix: UNAUTHORIZED_ONLY });
     const seen = new Set<string>();
     let loiterSamples = 0;
     let worstLoiterDist = 0;
@@ -93,7 +93,7 @@ describe('engine', () => {
         }
       }
     }
-    for (const phase of ['Preflight', 'Launch', 'Ingress', 'Loiter', 'Egress', 'Land', 'GoDark']) {
+    for (const phase of ['Preflight', 'Launch', 'Transit', 'Loiter', 'ReturnHome', 'Land', 'Rest']) {
       expect(seen, phase).toContain(phase);
     }
     expect(loiterSamples).toBeGreaterThan(100);
@@ -103,12 +103,16 @@ describe('engine', () => {
     expect(e.stats.depletions).toBe(0);
   });
 
-  it('rogues do not use depots as a home base', () => {
-    const e = new Engine({ seed: 9, count: 50, spawnMix: ROGUE_ONLY });
+  it('unauthorized drones launch from scattered random points', () => {
+    const e = new Engine({ seed: 9, count: 50, spawnMix: UNAUTHORIZED_ONLY });
+    const s = e.state;
+    let nearDepot = 0;
     for (let i = 0; i < e.slotCount; i++) {
-      const s = e.state;
       const nearest = Math.min(...e.world.depots.map((d) => Math.hypot(d.x - s.pos[3 * i], d.y - s.pos[3 * i + 1])));
-      expect(nearest).toBeGreaterThan(1000);
+      if (nearest < 500) nearDepot++;
     }
+    expect(nearDepot).toBeLessThan(5);
+    const xs = Array.from({ length: 50 }, (_, i) => s.pos[3 * i]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(20_000);
   });
 });

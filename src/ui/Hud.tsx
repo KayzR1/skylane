@@ -26,8 +26,8 @@ export function Hud({ snap, fps }: { snap: Snapshot | null; fps: number }) {
         <dd>{snap ? snap.msPerTick.toFixed(3) : '—'}</dd>
         <dt>Render fps</dt>
         <dd>{fps ? fps.toFixed(0) : '—'}</dd>
-        <dt className="hostile">Hostile</dt>
-        <dd className="hostile">{snap?.hostileCount ?? '—'}</dd>
+        <dt title="Aircraft that broadcast no Remote ID and don't deconflict">Non-cooperative</dt>
+        <dd>{snap?.nonCoopCount ?? '—'}</dd>
         <dt>Sorties</dt>
         <dd>{snap?.sorties ?? '—'}</dd>
       </dl>

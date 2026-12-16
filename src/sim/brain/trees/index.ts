@@ -9,7 +9,7 @@ import { heliBrain } from './heli';
 import { hobbyistBrain } from './hobbyist';
 import { inspectionBrain } from './inspection';
 import { medicalBrain } from './medical';
-import { rogueBrain } from './rogue';
+import { unauthorizedBrain } from './unauthorized';
 import { sarTeamBrain } from './sarTeam';
 import { surveyBrain } from './survey';
 
@@ -23,5 +23,5 @@ export const BRAINS: Record<BrainKind, BrainModule> = {
   survey: surveyBrain,
   hobbyist: hobbyistBrain,
   heli: heliBrain,
-  rogue: rogueBrain,
+  unauthorized: unauthorizedBrain,
 };

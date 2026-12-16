@@ -14,8 +14,8 @@ import { DEFAULT_SPAWN_MIX, type SpawnMix } from './sim/profiles';
 import type { LiveConfig, Snapshot } from './worker/protocol';
 
 /**
- * Initial settings; `?seed=…&count=…&hostile=…` in the URL override them
- * (`hostile` = rogue share in percent; the other types keep their ratios).
+ * Initial settings; `?seed=…&count=…&unauthorized=…` in the URL override them
+ * (`unauthorized` = that type's share in percent; the others keep their ratios).
  */
 function initialParams() {
   const q = new URLSearchParams(window.location.search);
@@ -26,16 +26,16 @@ function initialParams() {
   return {
     seed: num('seed', 1),
     count: Math.max(50, Math.min(2000, num('count', 200))),
-    hostilePct: q.has('hostile') ? Math.max(0, Math.min(100, num('hostile', 5))) : null,
+    unauthorizedPct: q.has('unauthorized') ? Math.max(0, Math.min(100, num('unauthorized', 5))) : null,
   };
 }
 
-function initialMix(hostilePct: number | null): SpawnMix {
-  if (hostilePct === null) return { ...DEFAULT_SPAWN_MIX };
-  const others = Object.entries(DEFAULT_SPAWN_MIX).filter(([k]) => k !== 'rogue');
+function initialMix(pct: number | null): SpawnMix {
+  if (pct === null) return { ...DEFAULT_SPAWN_MIX };
+  const others = Object.entries(DEFAULT_SPAWN_MIX).filter(([k]) => k !== 'unauthorized');
   const sum = others.reduce((t, [, v]) => t + (v ?? 0), 0);
-  const mix: SpawnMix = { rogue: hostilePct };
-  for (const [k, v] of others) mix[k] = Math.round((((v ?? 0) / sum) * (100 - hostilePct)) * 10) / 10;
+  const mix: SpawnMix = { unauthorized: pct };
+  for (const [k, v] of others) mix[k] = Math.round((((v ?? 0) / sum) * (100 - pct)) * 10) / 10;
   return mix;
 }
 
@@ -54,7 +54,7 @@ export default function App() {
   const [count, setCount] = useState(params.count);
   const [seed, setSeed] = useState(params.seed);
   const [altScale, setAltScale] = useState(1);
-  const [mix, setMix] = useState<SpawnMix>(() => initialMix(params.hostilePct));
+  const [mix, setMix] = useState<SpawnMix>(() => initialMix(params.unauthorizedPct));
   const [chaos, setChaos] = useState(INITIAL_CHAOS);
   const [toggles, setToggles] = useState<LayerToggles>({ trails: true, sensors: true, tracks: true, geofences: true });
   const [fps, setFps] = useState(0);
@@ -62,7 +62,7 @@ export default function App() {
   // One worker per mount (StrictMode mounts twice in dev; the cleanup handles it).
   useEffect(() => {
     const c = new SimClient();
-    c.send({ type: 'init', seed: params.seed, count: params.count, spawnMix: initialMix(params.hostilePct) });
+    c.send({ type: 'init', seed: params.seed, count: params.count, spawnMix: initialMix(params.unauthorizedPct) });
     c.send({ type: 'speed', value: 5 });
     const off = c.onSnapshot(setSnap);
     setClient(c);

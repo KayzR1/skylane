@@ -51,7 +51,6 @@ export type SelectedInfo = {
   uid: number;
   profileId: number;
   typeName: string;
-  hostile: boolean;
   cooperative: boolean;
   btPath: string;
   batteryPct: number;
@@ -86,8 +85,8 @@ export type Snapshot = {
   /** Agents occupy slots [0, slotCount). */
   slotCount: number;
   liveCount: number;
-  /** Live agents whose profile is hostile. */
-  hostileCount: number;
+  /** Live agents that are non-cooperative and broadcast no beacon. */
+  nonCoopCount: number;
   /** slotCount*3 ENU metres (transferred). */
   pos: Float32Array;
   /** slotCount (transferred). */

@@ -141,12 +141,12 @@ describe('metrics determinism', () => {
   });
 
   it('CSV has a header and one row per second per present type', () => {
-    const e = new Engine({ seed: 3, count: 100, spawnMix: { delivery: 1, rogue: 1 } });
+    const e = new Engine({ seed: 3, count: 100, spawnMix: { delivery: 1, unauthorized: 1 } });
     const m = new Metrics(e);
     for (let k = 0; k < 50; k++) e.step();
     const lines = metricsCsv(m.history).trim().split('\n');
     expect(lines[0].startsWith('time_s,type,active,airborne')).toBe(true);
-    expect(lines.length).toBe(1 + 5 * 3); // 5 s × (delivery, rogue, all)
+    expect(lines.length).toBe(1 + 5 * 3); // 5 s × (delivery, unauthorized, all)
     expect(lines[1].split(',')[1]).toBe('delivery');
   });
 });

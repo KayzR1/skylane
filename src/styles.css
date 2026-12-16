@@ -81,10 +81,9 @@ button.primary:hover { background: #7dd3fc; }
 
 .maplibregl-ctrl-attrib { font-size: 10px; }
 
-/* Hostile agents */
-.hud .hostile { color: #f472b6; }
+/* Badges */
 .badge { display: inline-block; margin-top: 4px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; }
-.badge.hostile { background: rgba(236, 72, 153, 0.2); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.5); }
+.badge.noncoop { background: rgba(236, 72, 153, 0.2); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.5); }
 
 /* Controls: sections */
 .controls { max-height: calc(100vh - 260px); overflow-y: auto; }

@@ -1,29 +1,27 @@
 /**
- * Rogue intruder brain — a hostile, non-cooperative drone.
+ * Unauthorized drone brain: a non-cooperative flight outside the rules.
  *
- * Models the airspace-security threat that counter-UAS systems deal with: an
- * operator launches from a concealed site, flies an unpredictable path into
- * sensitive airspace (usually a delivery depot), loiters there, then slips
- * back out. It broadcasts nothing, ignores the 120 m ceiling, and never yields.
- * It does not attack anything; its danger is that it is unannounced and
- * unpredictable, which is exactly what the other agents' sensing/avoidance
- * (later milestones) must cope with.
+ * It broadcasts no Remote ID, has no detect-and-avoid, ignores the 120 m
+ * ceiling and right-of-way, and flies an unpredictable path that may cross
+ * depot airspace. Launch points are random. Other agents can only learn about
+ * it through their own sensors, so it is the stress case for perception and
+ * avoidance.
  *
  *   Root (Selector)
  *   ├── Malfunction (Sequence)       scheduled failure (see common.ts)
- *   ├── BatteryInterrupt (Sequence)  LowBattery? → Egress → Land → GoDark
- *   └── Incursion (Sequence)
+ *   ├── BatteryInterrupt (Sequence)  LowBattery? → AbortMission → ReturnHome → Land → Rest
+ *   └── Flight (Sequence)
  *       ├── Preflight   wait (staggers launches)
  *       ├── Launch      climb to a random altitude, often above the ceiling
- *       ├── Ingress     zig-zag toward the objective, re-targeting every few s
+ *       ├── Transit     meander toward the objective, re-targeting every few s
  *       ├── Loiter      orbit the objective for a while
- *       ├── Egress      fly back to the launch site
+ *       ├── ReturnHome  fly back to the launch point
  *       ├── Land
- *       └── GoDark      wait on the ground, recharge, pick a new objective
+ *       └── Rest        wait on the ground, recharge, pick a new objective
  *
  * Blackboard layout (AgentState.blackboard, BLACKBOARD_SLOTS per agent):
  *   [0] loiter radius (m)   [1] orbit direction (±1)
- *   [2] next ingress re-target time (s)   [3] loiter altitude (m)
+ *   [2] next transit re-target time (s)   [3] loiter altitude (m)
  */
 import { BLACKBOARD_SLOTS, Flag } from '../../state';
 import type { AgentCtx } from '../../world';
@@ -43,22 +41,20 @@ import {
 
 const ARRIVE_TOL = 5;
 const ALT_TOL = 1;
-/** Max random delay before a rogue's first launch, s. */
+/** Max random delay before the first launch, s. */
 const INITIAL_LAUNCH_WINDOW = 300;
-/** Launch sites are this far from the first objective, m. */
+/** Objectives that aren't depots are this far from the launch point, m. */
 const STANDOFF_MIN = 3000;
 const STANDOFF_MAX = 8000;
-/** Depots within this range of the launch site are candidate objectives, m. */
+/** Depots within this range of the launch point are candidate objectives, m. */
 const DEPOT_REACH = 9000;
-/** Launch sites keep at least this far from any depot, m. */
-const MIN_DEPOT_CLEARANCE = 1500;
 /** Probability of choosing a depot (vs. an arbitrary point) as the objective. */
 const DEPOT_BIAS = 0.7;
 
 const now = (ctx: AgentCtx) => ctx.world.time;
 const bb = (ctx: AgentCtx, k: number) => ctx.i * BLACKBOARD_SLOTS + k;
 
-/** Choose a loiter centre reachable from the agent's launch site. */
+/** Choose a loiter centre reachable from the agent's launch point. */
 function pickObjective(ctx: AgentCtx): void {
   const { s, i, world } = ctx;
   const hx = s.homePos[3 * i];
@@ -80,8 +76,8 @@ function pickObjective(ctx: AgentCtx): void {
   s.setVec(s.objective, i, ox, oy, ctx.profile.mission.workAlt);
 }
 
-function egress(): Action {
-  return new Action('Egress', {
+function returnHome(): Action {
+  return new Action('ReturnHome', {
     enter(ctx) {
       const { s, i, profile } = ctx;
       setFlag(ctx, Flag.Returning, true);
@@ -92,8 +88,8 @@ function egress(): Action {
   });
 }
 
-function goDark(): Action {
-  return new Action('GoDark', {
+function rest(): Action {
+  return new Action('Rest', {
     enter(ctx) {
       ctx.s.timer[ctx.i] = now(ctx) + ctx.profile.mission.turnaroundSec * ctx.world.rng.range(0.5, 1.5);
     },
@@ -121,12 +117,12 @@ function buildTree(): BehaviorTree {
       endMission(ctx, false);
       return Status.Success;
     }),
-    egress(),
+    returnHome(),
     land(),
-    goDark(),
+    rest(),
   ]);
 
-  const incursion = new Sequence('Incursion', [
+  const flight = new Sequence('Flight', [
     new Action('Preflight', (ctx) => (now(ctx) >= ctx.s.timer[ctx.i] ? Status.Success : Status.Running)),
     new Action('Launch', {
       enter(ctx) {
@@ -141,7 +137,7 @@ function buildTree(): BehaviorTree {
       tick: (ctx) =>
         ctx.s.pos[3 * ctx.i + 2] >= ctx.s.cruiseAlt[ctx.i] - ALT_TOL ? Status.Success : Status.Running,
     }),
-    new Action('Ingress', {
+    new Action('Transit', {
       enter(ctx) {
         const { s, world } = ctx;
         s.blackboard[bb(ctx, 0)] = world.rng.range(150, 400);
@@ -189,42 +185,24 @@ function buildTree(): BehaviorTree {
         return Status.Running;
       },
     }),
-    egress(),
+    returnHome(),
     land(),
-    goDark(),
+    rest(),
   ]);
 
-  return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomePos), interrupt, incursion]));
+  return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomePos), interrupt, flight]));
 }
 
-export const rogueBrain: BrainModule = {
+export const unauthorizedBrain: BrainModule = {
   buildTree,
   spawn(ctx) {
     const { s, i, world, profile } = ctx;
-    // Choose a first objective anywhere in the operating area (biased to
-    // depots), then hide the launch site a few km away from it.
-    const target =
-      world.rng.next() < DEPOT_BIAS
-        ? world.depots[world.rng.int(world.depots.length)]
-        : (() => {
-            const [x, y] = world.rng.inDisc(profile.mission.operatingRadius);
-            return { x, y };
-          })();
-    // Concealed launch site: a few km from the target and never at a depot.
-    let hx = 0;
-    let hy = 0;
-    for (let tries = 0; tries < 32; tries++) {
-      const r = world.rng.range(STANDOFF_MIN, STANDOFF_MAX);
-      const a = world.rng.range(0, 2 * Math.PI);
-      hx = target.x + r * Math.cos(a);
-      hy = target.y + r * Math.sin(a);
-      if (world.depots.every((d) => Math.hypot(d.x - hx, d.y - hy) > MIN_DEPOT_CLEARANCE)) break;
-    }
+    // Random launch point anywhere in the operating area.
+    const [hx, hy] = world.rng.inDisc(profile.mission.operatingRadius);
     s.setVec(s.homePos, i, hx, hy, 0);
-    s.setVec(s.pos, i, s.homePos[3 * i], s.homePos[3 * i + 1], 0);
-    s.setVec(s.target, i, s.homePos[3 * i], s.homePos[3 * i + 1], 0);
-    const [jx, jy] = world.rng.inDisc(300);
-    s.setVec(s.objective, i, target.x + jx, target.y + jy, profile.mission.workAlt);
+    s.setVec(s.pos, i, hx, hy, 0);
+    s.setVec(s.target, i, hx, hy, 0);
+    pickObjective(ctx);
     s.heading[i] = world.rng.range(-Math.PI, Math.PI);
     s.battery[i] = profile.airframe.batteryWh;
     s.flags[i] = Flag.Grounded;

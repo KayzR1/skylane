@@ -8,7 +8,7 @@ Everything runs client-side (simulation in a Web Worker, rendering with deck.gl 
 app deploys as a static site.
 
 > **Status: Weekend 2 — sensing, tracking, mixed traffic, analytics.** Delivery drones, hobbyists,
-> crewed medevac helicopters and hostile rogue intruders share the sky. Every aircraft perceives the
+> crewed medevac helicopters and unauthorized drones share the sky. Every aircraft perceives the
 > others through noisy radar and lossy Remote-ID beacons, keeps Kalman-filtered tracks, and steers by
 > that *belief*, not the truth. A live analytics panel scores the airspace. See the [Roadmap](#roadmap).
 
@@ -25,11 +25,11 @@ npm test           # unit tests (Vitest)
 npm run build      # type-check + production build into dist/
 ```
 
-URL parameters: `?seed=42&count=1000&hostile=10` reproduce a specific scenario (`hostile` is the rogue
+URL parameters: `?seed=42&count=1000&unauthorized=10` reproduce a specific scenario (`unauthorized` is that type's
 share in percent; the other types keep their default ratios).
 
 Controls: **Space** play/pause · speed 1–20× · 50–2000 aircraft · seed + reset · altitude exaggeration.
-- **Traffic mix** sliders for delivery, hobbyist, medevac heli and rogue (types without a brain yet are
+- **Traffic mix** sliders for delivery, hobbyist, medevac heli and unauthorized (types without a brain yet are
   disabled). Changing the mix restarts the scenario with the same seed.
 - **Chaos** sliders, applied live: sensor-noise multiplier, beacon packet loss, malfunction rate per flight.
 - **Layer toggles:** trails, sensor rings, tracks, geofences.
@@ -80,23 +80,21 @@ Root (Selector)
 Drones launch from four depots (Downtown Durham, RTP, Chapel Hill, Raleigh) and deliver to random points
 within 30 km of Durham. They return to the nearest depot.
 
-### Hostile drones
+### Unauthorized drones
 
-Real airspace includes drones that break the rules on purpose. By default **5%** of the population are
-*rogue intruders* (magenta, drawn larger). They have no Remote ID beacon and no mesh radio, take the
-lowest priority, and never yield. Their cruise altitudes straddle the 120 m legal ceiling.
+By default **5%** of the population are *unauthorized* drones (magenta). They are non-cooperative: no
+Remote ID beacon, no mesh radio, no detect-and-avoid. They ignore the 120 m ceiling and right-of-way,
+and fly an unpredictable path from a random launch point that may cross depot airspace.
 
 ```
 Root (Selector)
-├── BatteryInterrupt (Sequence)   LowBattery? → Egress → Land → GoDark
-└── Incursion (Sequence)          Preflight → Launch (concealed site) → Ingress (zig-zag toward a depot
-                                  or arbitrary point) → Loiter (orbit it) → Egress → Land → GoDark
+├── BatteryInterrupt (Sequence)   LowBattery? → ReturnHome → Land → Rest
+└── Flight (Sequence)             Preflight → Launch (random point) → Transit (meandering, toward a depot
+                                  or arbitrary point) → Loiter (orbit it) → ReturnHome → Land → Rest
 ```
 
-Each profile carries a ground-truth `hostile` flag that only the UI and metrics read. Other agents will
-have to *infer* a threat from what they sense: no beacon, erratic track, a loiter over a depot. That
-makes rogues the test case for the sensing, tracking and avoidance milestones. Rogues model airspace
-intrusion only; nothing in the sim attacks anything.
+Other agents learn about them only through their own sensors, so they are the stress case for
+perception and avoidance.
 
 ## Mixed traffic
 
@@ -105,7 +103,7 @@ intrusion only; nothing in the sim attacks anything.
 | Package delivery | 1 Hz Remote ID | 30 | yes | depot → dropoff → nearest depot; depots release launches in 3 s slots |
 | Hobbyist | none | 10 | no | low (20–110 m) wander of 3–7 waypoints near a park, loiters to film; 40% of parks sit near a no-fly zone and ~25% of those sessions stray inside |
 | Medevac helicopter (crewed) | none (ADS-B only) | 100 | never | hospital-to-hospital at 150–300 m and 60 m/s between Duke, UNC, WakeMed and UNC Rex; diverts on low fuel |
-| Rogue intruder | none | 0 | never | concealed launch, zig-zag ingress, loiter over a depot, egress |
+| Unauthorized | none | 0 | never | random launch point, meandering transit, loiter (often over a depot), return; ignores the 120 m ceiling |
 
 No-fly zones (`src/sim/airspace.ts`) are ellipses around **RDU International**, the **NC State Capitol**
 and **FCI Butner**. Cooperative drones never pick objectives in them and bend their course around them.
@@ -265,7 +263,7 @@ src/
       worldModel.ts      BELIEVE track table, association, ageing
       kalman.ts                  per-axis constant-velocity Kalman filter
       behaviorTree.ts    THINK   BT runtime
-      trees/             one brain per type (delivery, hobbyist, heli, rogue; others TODO)
+      trees/             one brain per type (delivery, hobbyist, heli, unauthorized; others TODO)
       planner.ts         PLAN    direct + geofence skirting + avoidance rule (ORCA TODO)
       controller.ts      ACT     physics with airframe limits
   worker/                simulation Web Worker + message protocol
@@ -281,7 +279,7 @@ Source: GitHub Actions**.
 ## Roadmap
 
 - [x] **Weekend 1 — Foundation:** SoA engine in a Web Worker, composable profiles, BT runtime,
-  limit-respecting controller, delivery drones end-to-end, hostile rogue intruders, 3D map with trails,
+  limit-respecting controller, delivery drones end-to-end, unauthorized drones, 3D map with trails,
   inspector, controls, CI/Pages.
 - [x] **Weekend 2 — Sensing & analytics:** radar + Remote-ID sensing with noise, loss and latency;
   Kalman-filtered tracks; hobbyists, medevac helicopters, geofences, malfunctions; avoidance rule;
@@ -293,6 +291,6 @@ Source: GitHub Actions**.
 - [ ] **Dubins paths** for fixed-wing aircraft that respect the minimum turn radius.
 - [ ] **More chaos:** GPS drift and wind fields.
 - [ ] **Brain inspector:** live BT with node statuses and planner velocity obstacles.
-- [ ] **Threat awareness:** detect non-cooperative tracks, classify likely-hostile behaviour (no beacon,
-  erratic path, loitering over depots), keep extra separation, and alert or hold depot operations.
+- [ ] **Non-cooperative awareness:** flag tracks with no beacon and erratic paths, keep extra separation,
+  and hold depot launches when one is nearby.
 - [ ] **Benchmarks page:** agents-vs-ms/tick scaling charts and metric comparisons across planners.

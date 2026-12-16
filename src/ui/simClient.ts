@@ -14,7 +14,6 @@ import { type TrailData, Trails } from './trails';
 
 /** Point sizes in pixels. */
 const DRONE_RADIUS = 3.5;
-const HOSTILE_RADIUS = 5.5;
 
 export type WorldInfo = {
   origin: { lat: number; lon: number };
@@ -33,7 +32,7 @@ export type RenderFrame = {
   pos: Float32Array;
   /** slotCount*4 RGBA (alpha 0 for empty slots). */
   colors: Uint8Array;
-  /** slotCount point radii in pixels (hostile agents are drawn larger). */
+  /** slotCount point radii in pixels. */
   radii: Float32Array;
   slotCount: number;
 };
@@ -155,7 +154,7 @@ export class SimClient {
       this.colors[4 * i + 1] = g;
       this.colors[4 * i + 2] = b;
       this.colors[4 * i + 3] = s.alive[i] ? 255 : 0;
-      this.radii[i] = PROFILES[s.profileId[i]].hostile ? HOSTILE_RADIUS : DRONE_RADIUS;
+      this.radii[i] = DRONE_RADIUS;
     }
   }
 

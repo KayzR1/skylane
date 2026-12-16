@@ -87,7 +87,7 @@ export function Controls(p: Props) {
               <label key={pr.id} className={enabled ? '' : 'disabled'} title={enabled ? pr.name : `${pr.name} (not yet implemented)`}>
                 <span>
                   <i className="dot" style={{ background: `rgb(${r},${g},${b})` }} />
-                  {pr.hostile ? `${pr.shortName} (hostile)` : pr.shortName}
+                  {pr.shortName}
                   <b>{total > 0 && enabled ? `${Math.round((100 * w) / total)}%` : '—'}</b>
                 </span>
                 <input
