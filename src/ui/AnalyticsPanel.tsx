@@ -7,8 +7,8 @@
  * names, and the table is the accessible view of the same numbers.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ALL, F, METRIC_FIELDS, type MetricKey, type MetricsFrame, NF, NG } from '../sim/metrics';
-import { PROFILES } from '../sim/profiles';
+import { ALL, F, isPlannerGroup, METRIC_FIELDS, type MetricKey, type MetricsFrame, NF, NG } from '../sim/metrics';
+import { PLANNER_IDS, PROFILES } from '../sim/profiles';
 import type { SimClient } from './simClient';
 
 const TABS: { id: string; label: string; cols: MetricKey[] }[] = [
@@ -16,7 +16,7 @@ const TABS: { id: string; label: string; cols: MetricKey[] }[] = [
   {
     id: 'missions',
     label: 'Missions',
-    cols: ['missionsCompleted', 'missionsFailed', 'completionRate', 'meanMissionTime', 'meanDelay'],
+    cols: ['missionsCompleted', 'missionsFailed', 'completionRate', 'meanMissionTime', 'meanDelay', 'deliveries', 'deliveryTimeMean', 'deliveryTimeP95'],
   },
   { id: 'efficiency', label: 'Efficiency', cols: ['distanceKm', 'extraDistPct', 'energyWh', 'whPerMission'] },
   {
@@ -24,8 +24,41 @@ const TABS: { id: string; label: string; cols: MetricKey[] }[] = [
     label: 'Safety',
     cols: ['los', 'nearMiss', 'avoidances', 'yieldsGiven', 'yieldsReceived', 'geofenceEntries', 'groundImpacts', 'malfLostLink', 'malfFlyaway'],
   },
+  { id: 'attribution', label: 'LoS cause', cols: ['los', 'losSensingMiss', 'losBeliefError', 'losPlanningFailure'] },
   { id: 'perception', label: 'Perception', cols: ['detectLatency', 'trackError', 'beaconLoss'] },
 ];
+
+/** LoS attribution categories, in stacking order. */
+const CAUSES: { key: MetricKey; label: string; color: string; help: string }[] = [
+  { key: 'losSensingMiss', label: 'Sensing miss', color: '#60a5fa', help: 'no track of the other aircraft' },
+  { key: 'losBeliefError', label: 'Belief error', color: '#fbbf24', help: 'track position off by more than the threshold' },
+  { key: 'losPlanningFailure', label: 'Planning failure', color: '#f87171', help: 'good track, separation still lost' },
+];
+
+/** Stacked 100 % bar of one group's LoS attributions. */
+function CauseBar({ v, g }: { v: Float64Array; g: number }) {
+  const vals = CAUSES.map((c) => v[g * NF + F[c.key]]);
+  const total = vals.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return <span className="muted">no LoS yet</span>;
+  const tip = CAUSES.map((c, k) => `${c.label} ${Math.round((100 * vals[k]) / total)}% (${vals[k]})`).join(' · ');
+  let x = 0;
+  return (
+    <svg className="causebar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label={tip}>
+      <title>{tip}</title>
+      {CAUSES.map((c, k) => {
+        const w = (100 * vals[k]) / total;
+        // 1-unit gap between segments so adjacent colours stay distinguishable.
+        const r = w > 0 ? <rect key={c.key} x={x} y={0} width={Math.max(0.5, w - 0.8)} height={10} rx={0.8} fill={c.color} /> : null;
+        x += w;
+        return r;
+      })}
+    </svg>
+  );
+}
+
+const PLANNER_LABEL: Record<string, string> = { rules: 'Rules planner', orca: 'ORCA planner' };
+const PLANNER_COLOR: Record<string, string> = { rules: '#fb923c', orca: '#22d3ee' };
+const plannerOf = (g: number) => PLANNER_IDS[g - PROFILES.length];
 
 const SHORT: Partial<Record<MetricKey, string>> = {
   missionsCompleted: 'Done',
@@ -49,17 +82,25 @@ const SHORT: Partial<Record<MetricKey, string>> = {
   detectLatency: 'Detect latency',
   trackError: 'Track error',
   beaconLoss: 'Beacon loss',
+  deliveries: 'Deliveries',
+  deliveryTimeMean: 'To deliver',
+  deliveryTimeP95: 'p95',
+  losSensingMiss: 'Sensing miss',
+  losBeliefError: 'Belief error',
+  losPlanningFailure: 'Planning fail.',
 };
 
 const ALL_COLOR = '#e2e8f0';
 
 export function groupName(g: number): string {
   if (g === ALL) return 'All traffic';
+  if (isPlannerGroup(g)) return PLANNER_LABEL[plannerOf(g)];
   return PROFILES[g].shortName;
 }
 
 function groupColor(g: number): string {
   if (g === ALL) return ALL_COLOR;
+  if (isPlannerGroup(g)) return PLANNER_COLOR[plannerOf(g)];
   const [r, gg, b] = PROFILES[g].visual.color;
   return `rgb(${r},${gg},${b})`;
 }
@@ -210,13 +251,19 @@ export function AnalyticsPanel({ client }: { client: SimClient }) {
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [hover, setHover] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [by, setBy] = useState<'type' | 'planner'>('type');
 
   useEffect(() => client.onMetrics(setFrames), [client]);
 
   const last = frames[frames.length - 1];
   const present = useMemo(
-    () => (last ? Array.from({ length: NG }, (_, g) => g).filter((g) => g !== ALL && last.present[g]) : []),
-    [last],
+    () =>
+      last
+        ? Array.from({ length: NG }, (_, g) => g).filter(
+            (g) => g !== ALL && last.present[g] && isPlannerGroup(g) === (by === 'planner'),
+          )
+        : [],
+    [last, by],
   );
   const groups = [...present, ALL];
   const shown = groups.filter((g) => !hidden.has(g));
@@ -244,7 +291,7 @@ export function AnalyticsPanel({ client }: { client: SimClient }) {
           {open ? '▾' : '▸'} Analytics
         </button>
         <span className="sub">{last ? `t = ${fmtClock(last.t)}` : 'waiting for first second…'}</span>
-        <button className="export" onClick={exportCsv} disabled={!last || exporting} title="Full history: one row per second per type">
+        <button className="export" onClick={exportCsv} disabled={!last || exporting} title="Full history: one row per second per type, per planner and overall">
           {exporting ? 'Exporting…' : 'Export CSV'}
         </button>
       </header>
@@ -255,6 +302,15 @@ export function AnalyticsPanel({ client }: { client: SimClient }) {
             <Sparkline title="Loss of separation / min" metric="losPerMin" frames={frames} groups={shown} hover={hover} onHover={setHover} />
             <Sparkline title="Active aircraft" metric="active" frames={frames} groups={shown} hover={hover} onHover={setHover} />
             <Sparkline title="Completion rate" metric="completionRate" frames={frames} groups={shown} hover={hover} onHover={setHover} />
+          </div>
+
+          <div className="by-toggle" role="radiogroup" aria-label="Break rows down by">
+            <span>Rows by</span>
+            {(['type', 'planner'] as const).map((b) => (
+              <button key={b} role="radio" aria-checked={by === b} className={by === b ? 'active' : ''} onClick={() => setBy(b)}>
+                {b === 'type' ? 'Aircraft type' : 'Planner'}
+              </button>
+            ))}
           </div>
 
           <div className="chips" role="group" aria-label="Series shown in charts">
@@ -284,17 +340,29 @@ export function AnalyticsPanel({ client }: { client: SimClient }) {
             ))}
           </nav>
 
+          {tab === 'attribution' && (
+            <div className="cause-legend">
+              {CAUSES.map((c) => (
+                <span key={c.key} title={c.help}>
+                  <i className="dot" style={{ background: c.color }} />
+                  <b>{c.label}</b> {c.help}
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="table-wrap">
             <table className="metrics">
               <thead>
                 <tr>
-                  <th>Type</th>
+                  <th>{by === 'type' ? 'Type' : 'Planner (cooperative)'}</th>
                   {cur.cols.map((c) => (
                     <th key={c} title={METRIC_FIELDS[F[c]].label}>
                       {SHORT[c] ?? METRIC_FIELDS[F[c]].label}
                     </th>
                   ))}
                   {tab === 'fleet' && <th className="left">By behaviour</th>}
+                  {tab === 'attribution' && <th className="left">Split of LoS causes (per aircraft involved)</th>}
                 </tr>
               </thead>
               <tbody>
@@ -307,6 +375,11 @@ export function AnalyticsPanel({ client }: { client: SimClient }) {
                     {cur.cols.map((c) => (
                       <td key={c}>{fmtValue(c, last.v[g * NF + F[c]])}</td>
                     ))}
+                    {tab === 'attribution' && (
+                      <td className="left cause">
+                        <CauseBar v={last.v} g={g} />
+                      </td>
+                    )}
                     {tab === 'fleet' && (
                       <td className="left nodes">
                         {Object.entries(last.byNode[g])

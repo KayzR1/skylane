@@ -34,6 +34,8 @@ export type SimConfig = {
   /** ORCA: velocities are clamped to keep cruise within [floor, ceiling] unless the mission targets outside it, m. */
   altitudeFloor: number;
   altitudeCeiling: number;
+  /** LoS attribution: a track further than this from the truth counts as a "belief error", m. */
+  attribBeliefErrM: number;
 };
 
 export const DEFAULT_CONFIG: Readonly<SimConfig> = {
@@ -52,4 +54,5 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   orcaUnknownRadius: 30,
   altitudeFloor: 20,
   altitudeCeiling: 120,
+  attribBeliefErrM: 25,
 };

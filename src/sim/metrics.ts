@@ -21,8 +21,19 @@
  *   where ideal is the straight-line route length the brain planned.
  * - Delay: actual mission time − ideal time (straight line at cruise speed +
  *   climb/descent at max climb rate + planned dwell), completed missions.
+ * - LoS attribution: when a LoS episode starts, each of the two aircraft is
+ *   classified by what it believed about the other at that instant: no track
+ *   of it ("sensing miss"), a track whose position error exceeds
+ *   `config.attribBeliefErrM` ("belief error"), or a good track ("planning
+ *   failure"). Each LoS therefore adds two attributions.
+ * - Time to delivery: mission start (takeoff) → payload hand-over
+ *   (`Event.Delivered`); mean and 95th percentile.
+ *
+ * Row groups: one per aircraft type, one per planner (cooperative aircraft
+ * only, since theirs is the switchable planner), and 'all'. A pair event
+ * counts once in each distinct group of the two aircraft involved.
  */
-import { PROFILES } from './profiles';
+import { PLANNER_IDS, PROFILES } from './profiles';
 import { Event, Flag, Malfunction } from './state';
 import type { Engine, SimObserver } from './engine';
 import type { Observation } from './brain/perception';
@@ -58,6 +69,12 @@ export const METRIC_FIELDS = [
   { key: 'trackError', label: 'Track position error', unit: 'm' },
   { key: 'beaconLoss', label: 'Beacon packet loss', unit: '%' },
   { key: 'losPerMin', label: 'LoS / minute', unit: '' },
+  { key: 'losSensingMiss', label: 'LoS · sensing miss', unit: '' },
+  { key: 'losBeliefError', label: 'LoS · belief error', unit: '' },
+  { key: 'losPlanningFailure', label: 'LoS · planning failure', unit: '' },
+  { key: 'deliveries', label: 'Deliveries', unit: '' },
+  { key: 'deliveryTimeMean', label: 'Time to delivery (mean)', unit: 's' },
+  { key: 'deliveryTimeP95', label: 'Time to delivery (p95)', unit: 's' },
 ] as const;
 
 export type MetricKey = (typeof METRIC_FIELDS)[number]['key'];
@@ -65,10 +82,26 @@ export const NF = METRIC_FIELDS.length;
 /** Column index of each metric. */
 export const F = Object.fromEntries(METRIC_FIELDS.map((f, k) => [f.key, k])) as Record<MetricKey, number>;
 
-/** Row groups: one per profile (PROFILES order), then the overall row. */
-export const GROUP_IDS: readonly string[] = [...PROFILES.map((p) => p.id), 'all'];
+/** Row groups: one per profile (PROFILES order), one per planner, then the overall row. */
+export const GROUP_IDS: readonly string[] = [...PROFILES.map((p) => p.id), ...PLANNER_IDS.map((p) => `planner:${p}`), 'all'];
 export const NG = GROUP_IDS.length;
 export const ALL = NG - 1;
+/** Group index of planner `k` (index into PLANNER_IDS). */
+export const plannerGroup = (k: number) => PROFILES.length + k;
+/** True for the per-planner groups. */
+export const isPlannerGroup = (g: number) => g >= PROFILES.length && g < ALL;
+
+/** Planner group of slot i, or -1 for aircraft whose planner is not switchable (non-cooperative). */
+function plannerGroupOf(s: AgentState, i: number): number {
+  return PROFILES[s.profileId[i]].cooperative ? plannerGroup(s.planner[i]) : -1;
+}
+
+/** 95th percentile (nearest-rank) of an unsorted sample; NaN when empty. */
+export function p95(xs: readonly number[]): number {
+  if (xs.length === 0) return NaN;
+  const a = [...xs].sort((x, y) => x - y);
+  return a[Math.min(a.length - 1, Math.ceil(0.95 * a.length) - 1)];
+}
 
 export type MetricsFrame = {
   /** Sim time, s. */
@@ -111,6 +144,10 @@ export class Metrics implements SimObserver {
   private readonly beaconSent = new Float64Array(NG);
   private readonly beaconLost = new Float64Array(NG);
   private readonly present = new Array<boolean>(NG).fill(false);
+  // Cached delivery-time summaries (recomputed only when new samples arrive).
+  private readonly deliveryN = new Int32Array(NG).fill(-1);
+  private readonly deliveryMean = new Float64Array(NG);
+  private readonly deliveryP95 = new Float64Array(NG);
 
   // Per-slot memory for per-tick deltas.
   private readonly lastUid: Uint32Array;
@@ -118,8 +155,14 @@ export class Metrics implements SimObserver {
   private readonly lastEnergy: Float64Array;
 
   private readonly sep: SeparationMonitor;
-  private readonly sepCb = (kind: 'los' | 'nearMiss', ga: number, gb: number) =>
-    this.countPair(ga, gb, kind === 'los' ? F.los : F.nearMiss);
+  private readonly sepCb = (kind: 'los' | 'nearMiss', ep: Episode, i: number, j: number) => {
+    this.countPair(ep, kind === 'los' ? F.los : F.nearMiss);
+    if (kind === 'los') {
+      this.attribute(i, j);
+      this.attribute(j, i);
+    }
+  };
+  private readonly deliveryTimes: number[][] = GROUP_IDS.map(() => []);
   private readonly pending = new Map<number, { first: number; last: number }>();
   private readonly tmp = new Float64Array(3);
   private readonly topNodeCache: Map<number, string>[];
@@ -157,9 +200,38 @@ export class Metrics implements SimObserver {
     if (k >= 0) e.observers.splice(k, 1);
   }
 
-  private add(g: number, f: number, v = 1): void {
+  /** Add to type group g, planner group pg (if ≥ 0) and the overall row. */
+  private add(g: number, f: number, v = 1, pg = -1): void {
     this.c[g * NF + f] += v;
+    if (pg >= 0) this.c[pg * NF + f] += v;
     this.c[ALL * NF + f] += v;
+  }
+
+  /** Add for slot i's groups. */
+  private addFor(i: number, f: number, v = 1): void {
+    const s = this.engine.state;
+    this.add(s.profileId[i], f, v, plannerGroupOf(s, i));
+  }
+
+  /**
+   * Classify aircraft i's view of j at the start of a LoS (evaluation side:
+   * resolves i's tracks to true aircraft and compares belief with truth).
+   */
+  private attribute(i: number, j: number): void {
+    const s = this.engine.state;
+    const tt = s.tracks;
+    const base = i * MAX_TRACKS;
+    let f: number = F.losSensingMiss;
+    for (let t = 0; t < MAX_TRACKS; t++) {
+      const k = base + t;
+      if (!tt.active[k] || tt.truthSlot[k] !== j) continue;
+      tt.posAt(k, this.engine.world.time, this.tmp);
+      const p = this.tmp;
+      const err = Math.hypot(p[0] - s.pos[3 * j], p[1] - s.pos[3 * j + 1], p[2] - s.pos[3 * j + 2]);
+      f = err > this.engine.world.config.attribBeliefErrM ? F.losBeliefError : F.losPlanningFailure;
+      break;
+    }
+    this.addFor(i, f);
   }
 
   // --- per-agent, every tick ------------------------------------------------
@@ -167,8 +239,10 @@ export class Metrics implements SimObserver {
   agentUpdated(e: Engine, i: number): void {
     const s = e.state;
     const g = s.profileId[i];
+    const pg = plannerGroupOf(s, i);
     this.present[g] = true;
     this.present[ALL] = true;
+    if (pg >= 0) this.present[pg] = true;
 
     // Distance and energy since last tick (slots are reused across agents).
     if (s.uid[i] !== this.lastUid[i]) {
@@ -184,36 +258,46 @@ export class Metrics implements SimObserver {
     this.dist[ALL] += dd;
     this.energy[g] += de;
     this.energy[ALL] += de;
+    if (pg >= 0) {
+      this.dist[pg] += dd;
+      this.energy[pg] += de;
+    }
 
     const ev = s.events[i];
     if (!ev) return;
     const now = e.world.time;
-    if (ev & Event.MissionStart) this.add(g, F.missionsStarted);
+    const groups = pg >= 0 ? [g, pg, ALL] : [g, ALL];
+    if (ev & Event.MissionStart) this.add(g, F.missionsStarted, 1, pg);
+    if (ev & Event.Delivered && s.missionActive[i]) {
+      this.add(g, F.deliveries, 1, pg);
+      const t = now - s.missionStart[i];
+      for (const k of groups) this.deliveryTimes[k].push(t);
+    }
     if (ev & Event.MissionEnd) {
       if (s.missionOk[i]) {
-        this.add(g, F.missionsCompleted);
+        this.add(g, F.missionsCompleted, 1, pg);
         const t = now - s.missionStart[i];
-        for (const k of [g, ALL]) {
+        for (const k of groups) {
           this.missionTime[k] += t;
           this.missionDelay[k] += t - s.idealTime[i];
           this.flownDone[k] += s.missionDist[i];
           this.idealDone[k] += s.idealDist[i];
           this.energyDone[k] += s.missionEnergy[i];
         }
-      } else this.add(g, F.missionsFailed);
+      } else this.add(g, F.missionsFailed, 1, pg);
     }
     if (ev & Event.AvoidStart) {
-      this.add(g, F.avoidances);
-      if (s.avoidYield[i]) this.add(g, F.yieldsGiven);
+      this.add(g, F.avoidances, 1, pg);
+      if (s.avoidYield[i]) this.add(g, F.yieldsGiven, 1, pg);
       // Evaluation side: resolve the avoided track to the true aircraft.
       const t = s.avoidTrack[i];
       const j = t >= 0 ? s.tracks.truthSlot[t] : -1;
-      if (j >= 0 && s.alive[j]) this.add(s.profileId[j], F.yieldsReceived);
+      if (j >= 0 && s.alive[j]) this.addFor(j, F.yieldsReceived);
     }
-    if (ev & Event.FenceEnter) this.add(g, F.geofenceEntries);
-    if (ev & Event.GroundImpact) this.add(g, F.groundImpacts);
+    if (ev & Event.FenceEnter) this.add(g, F.geofenceEntries, 1, pg);
+    if (ev & Event.GroundImpact) this.add(g, F.groundImpacts, 1, pg);
     if (ev & Event.MalfunctionStart) {
-      this.add(g, s.malfKind[i] === Malfunction.Flyaway ? F.malfFlyaway : F.malfLostLink);
+      this.add(g, s.malfKind[i] === Malfunction.Flyaway ? F.malfFlyaway : F.malfLostLink, 1, pg);
     }
   }
 
@@ -245,12 +329,12 @@ export class Metrics implements SimObserver {
     const p = this.pending.get(key);
     if (!p) return;
     this.pending.delete(key);
-    const g = s.profileId[i];
     const lat = this.engine.world.time - p.first;
-    this.detectSum[g] += lat;
-    this.detectN[g]++;
-    this.detectSum[ALL] += lat;
-    this.detectN[ALL]++;
+    const pg = plannerGroupOf(s, i);
+    for (const g of pg >= 0 ? [s.profileId[i], pg, ALL] : [s.profileId[i], ALL]) {
+      this.detectSum[g] += lat;
+      this.detectN[g]++;
+    }
   }
 
   // --- per tick -------------------------------------------------------------
@@ -267,10 +351,12 @@ export class Metrics implements SimObserver {
     this.sep.update(e.state, e.slotCount, e.sensors.grid, e.world.config, this.sepCb);
   }
 
-  /** Count a pair event once overall and once for each type involved. */
-  private countPair(ga: number, gb: number, f: number): void {
-    this.c[ga * NF + f]++;
-    if (gb !== ga) this.c[gb * NF + f]++;
+  /** Count a pair event once overall and once in each distinct group involved. */
+  private countPair(ep: Episode, f: number): void {
+    this.c[ep.ga * NF + f]++;
+    if (ep.gb !== ep.ga) this.c[ep.gb * NF + f]++;
+    if (ep.pa >= 0) this.c[ep.pa * NF + f]++;
+    if (ep.pb >= 0 && ep.pb !== ep.pa) this.c[ep.pb * NF + f]++;
     this.c[ALL * NF + f]++;
   }
 
@@ -299,15 +385,14 @@ export class Metrics implements SimObserver {
     for (let i = 0; i < e.slotCount; i++) {
       if (!s.alive[i]) continue;
       const g = s.profileId[i];
-      v[g * NF + F.active]++;
-      v[ALL * NF + F.active]++;
-      if (!(s.flags[i] & Flag.Grounded)) {
-        v[g * NF + F.airborne]++;
-        v[ALL * NF + F.airborne]++;
-      }
+      const pg = plannerGroupOf(s, i);
+      const air = !(s.flags[i] & Flag.Grounded);
       const top = this.topNode(g, s.btState[i]);
-      byNode[g][top] = (byNode[g][top] ?? 0) + 1;
-      byNode[ALL][top] = (byNode[ALL][top] ?? 0) + 1;
+      for (const k of pg >= 0 ? [g, pg, ALL] : [g, ALL]) {
+        v[k * NF + F.active]++;
+        if (air) v[k * NF + F.airborne]++;
+        byNode[k][top] = (byNode[k][top] ?? 0) + 1;
+      }
 
       // Belief vs truth for every track this agent holds.
       const base = i * MAX_TRACKS;
@@ -322,6 +407,10 @@ export class Metrics implements SimObserver {
         errN[g]++;
         errSum[ALL] += err;
         errN[ALL]++;
+        if (pg >= 0) {
+          errSum[pg] += err;
+          errN[pg]++;
+        }
       }
     }
 
@@ -352,6 +441,16 @@ export class Metrics implements SimObserver {
       v[r + F.trackError] = errN[g] > 0 ? errSum[g] / errN[g] : NaN;
       v[r + F.beaconLoss] = this.beaconSent[g] > 0 ? (100 * this.beaconLost[g]) / this.beaconSent[g] : NaN;
       v[r + F.losPerMin] = window > 0 ? ((losNow[g] - back[g]) * 60) / window : 0;
+      const dts = this.deliveryTimes[g];
+      if (dts.length !== this.deliveryN[g]) {
+        this.deliveryN[g] = dts.length;
+        let sum = 0;
+        for (const x of dts) sum += x;
+        this.deliveryMean[g] = dts.length > 0 ? sum / dts.length : NaN;
+        this.deliveryP95[g] = p95(dts);
+      }
+      v[r + F.deliveryTimeMean] = this.deliveryMean[g];
+      v[r + F.deliveryTimeP95] = this.deliveryP95[g];
     }
 
     const frame: MetricsFrame = { t: Math.round(now), v, byNode, present: [...this.present] };
@@ -365,7 +464,8 @@ export class Metrics implements SimObserver {
   }
 }
 
-type Episode = { los: boolean; ga: number; gb: number };
+/** A pair's current proximity episode: type groups and planner groups (-1 = none) of both aircraft. */
+export type Episode = { los: boolean; ga: number; gb: number; pa: number; pb: number };
 
 /**
  * Pairwise separation monitor. Call `update` periodically with the current
@@ -386,7 +486,8 @@ export class SeparationMonitor {
     n: number,
     grid: SpatialHash,
     cfg: Pick<SimConfig, 'sepHorizontal' | 'sepVertical' | 'sepMinAltitude'>,
-    report: (kind: 'los' | 'nearMiss', ga: number, gb: number) => void,
+    /** For 'los', i and j are the two slots; for 'nearMiss' (reported when the episode ends) they are -1. */
+    report: (kind: 'los' | 'nearMiss', ep: Episode, i: number, j: number) => void,
   ): void {
     const H = cfg.sepHorizontal;
     const V = cfg.sepVertical;
@@ -414,15 +515,15 @@ export class SeparationMonitor {
         if (h >= 2 * H) continue;
         const key = pairKey(s.uid[i], s.uid[j]);
         let ep = prev.get(key);
-        if (!ep) ep = { los: false, ga: s.profileId[i], gb: s.profileId[j] };
+        if (!ep) ep = { los: false, ga: s.profileId[i], gb: s.profileId[j], pa: plannerGroupOf(s, i), pb: plannerGroupOf(s, j) };
         if (h < H && dz < V && !ep.los) {
           ep.los = true;
-          report('los', ep.ga, ep.gb);
+          report('los', ep, i, j);
         }
         cur.set(key, ep);
       }
     }
-    for (const [key, ep] of prev) if (!ep.los && !cur.has(key)) report('nearMiss', ep.ga, ep.gb);
+    for (const [key, ep] of prev) if (!ep.los && !cur.has(key)) report('nearMiss', ep, -1, -1);
     this.episodes = cur;
     this.next = prev;
   }
@@ -435,7 +536,7 @@ function fmt(x: number): string {
 }
 
 export function metricsCsv(history: readonly MetricsFrame[]): string {
-  const lines = [['time_s', 'type', ...METRIC_FIELDS.map((f) => f.key)].join(',')];
+  const lines = [['time_s', 'group', ...METRIC_FIELDS.map((f) => f.key)].join(',')];
   const last = history[history.length - 1];
   const groups = GROUP_IDS.map((_, g) => g).filter((g) => last?.present[g]);
   for (const fr of history) {
