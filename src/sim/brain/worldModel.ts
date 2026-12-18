@@ -19,7 +19,7 @@
  */
 import type { AgentCtx } from '../world';
 import { GATE_3DOF_99, kfInit, kfMahalanobis2, kfPredict, kfUpdatePos, kfUpdateVel } from './kalman';
-import { ObsKind, type Observation, type Perception } from './perception';
+import { MAX_OBSERVATIONS, ObsKind, type Observation, type Perception } from './perception';
 import { MAX_TRACKS, type TrackTable } from './tracks';
 
 /** Self-reported (GNSS) beacon position/velocity accuracy, 1-σ. */
@@ -31,13 +31,13 @@ const INIT_VEL_STD = 15;
 export const MAX_OBS_PER_STEP = 24;
 
 // Scratch buffers for association (sized for MAX obs × MAX_TRACKS candidates).
-const pairObs = new Int32Array(128 * MAX_TRACKS);
-const pairTrk = new Int32Array(128 * MAX_TRACKS);
-const pairD2 = new Float64Array(128 * MAX_TRACKS);
+const pairObs = new Int32Array(MAX_OBSERVATIONS * MAX_TRACKS);
+const pairTrk = new Int32Array(MAX_OBSERVATIONS * MAX_TRACKS);
+const pairD2 = new Float64Array(MAX_OBSERVATIONS * MAX_TRACKS);
 const pairOrder: number[] = [];
-const obsUsed = new Uint8Array(128);
-/** Packed sort keys: floor(dist²) * 128 + obs index (exact in float64). */
-const obsKeys = new Float64Array(128);
+const obsUsed = new Uint8Array(MAX_OBSERVATIONS);
+/** Packed sort keys: floor(dist²) * MAX_OBSERVATIONS + obs index (exact in float64). */
+const obsKeys = new Float64Array(MAX_OBSERVATIONS);
 const trkUsed = new Uint8Array(MAX_TRACKS);
 
 export type TrackEventHook = (observer: number, track: number, obs: Observation, isNew: boolean) => void;
@@ -148,10 +148,10 @@ export function updateBelief(
   if (total > MAX_OBS_PER_STEP) {
     for (let j = 0; j < total; j++) {
       const o = per.obs[j];
-      obsKeys[j] = Math.floor((o.x - ox) ** 2 + (o.y - oy) ** 2 + (o.z - oz) ** 2) * 128 + j;
+      obsKeys[j] = Math.floor((o.x - ox) ** 2 + (o.y - oy) ** 2 + (o.z - oz) ** 2) * MAX_OBSERVATIONS + j;
     }
     const keys = obsKeys.subarray(0, total).sort(); // native numeric sort, no comparator
-    for (let q = MAX_OBS_PER_STEP; q < total; q++) obsUsed[keys[q] % 128] = 1; // ignored
+    for (let q = MAX_OBS_PER_STEP; q < total; q++) obsUsed[keys[q] % MAX_OBSERVATIONS] = 1; // ignored
   }
   const n = total;
 

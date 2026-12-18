@@ -8,8 +8,7 @@
  */
 /// <reference lib="webworker" />
 import { MAX_TRACKS } from '../sim/brain/tracks';
-import { UNKNOWN_PROFILE } from '../sim/brain/perception';
-import { ObsKind } from '../sim/brain/perception';
+import { ObsKind, UNKNOWN_PROFILE } from '../sim/brain/perception';
 import { Engine } from '../sim/engine';
 import { Metrics } from '../sim/metrics';
 import { PROFILES } from '../sim/profiles';
@@ -117,7 +116,7 @@ function selectedInfo(e: Engine): SelectedInfo | null {
     radarRange: p.sensors.radarRange,
     beaconRange: e.world.config.beaconRange,
     malfunction: {
-      kind: MALF_NAME[s.malfKind[i]] ?? 'none',
+      kind: MALF_NAME[s.malfKind[i]],
       active: s.malfActive[i] === 1,
       at: s.malfKind[i] !== Malfunction.None ? s.malfAt[i] : null,
     },

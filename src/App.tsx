@@ -58,6 +58,7 @@ export default function App() {
   const [chaos, setChaos] = useState(INITIAL_CHAOS);
   const [toggles, setToggles] = useState<LayerToggles>({ trails: true, sensors: true, tracks: true, geofences: true });
   const [fps, setFps] = useState(0);
+  const [fault, setFault] = useState<string | null>(null);
 
   // One worker per mount (StrictMode mounts twice in dev; the cleanup handles it).
   useEffect(() => {
@@ -65,11 +66,13 @@ export default function App() {
     c.send({ type: 'init', seed: params.seed, count: params.count, spawnMix: initialMix(params.hostilePct) });
     c.send({ type: 'speed', value: 5 });
     const off = c.onSnapshot(setSnap);
+    const offError = c.onError(setFault);
     setClient(c);
     // Handy for debugging and automated checks; stripped from production builds.
     if (import.meta.env.DEV) (window as unknown as { skylane: SimClient }).skylane = c;
     return () => {
       off();
+      offError();
       c.terminate();
     };
   }, [params]);
@@ -99,6 +102,7 @@ export default function App() {
     <div className="app">
       <MapView client={client} toggles={toggles} selected={snap?.selected ?? null} onSelect={select} altScale={altScale} onFps={setFps} />
       <Hud snap={snap} fps={fps} />
+      {fault && <div className="fault" role="alert">Simulation worker stopped: {fault}</div>}
       <Controls
         running={running}
         speed={speed}

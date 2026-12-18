@@ -31,12 +31,18 @@ export type Observation = {
 
 export const UNKNOWN_PROFILE = 255;
 
+/**
+ * Observations an agent can hold per think-step. Radar returns past this are
+ * dropped; worldModel.ts sizes its association scratch buffers from it.
+ */
+export const MAX_OBSERVATIONS = 128;
+
 /** Reusable observation buffer (fixed capacity, no per-tick allocation). */
 export class Perception {
   readonly obs: Observation[];
   count = 0;
 
-  constructor(capacity = 128) {
+  constructor(capacity = MAX_OBSERVATIONS) {
     this.obs = Array.from({ length: capacity }, () => ({
       kind: ObsKind.Radar as ObsKind,
       sourceId: -1,

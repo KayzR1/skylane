@@ -23,7 +23,7 @@ import { PROFILES } from '../profiles';
 import { SpatialHash } from '../spatialHash';
 import { Flag, type AgentState } from '../state';
 import type { AgentCtx } from '../world';
-import { ObsKind, type Perception } from './perception';
+import { ObsKind, type Perception, UNKNOWN_PROFILE } from './perception';
 
 /** Packets buffered per receiver between think-steps. */
 const INBOX = 32;
@@ -158,7 +158,7 @@ export class SensorSystem {
         o.y = s.pos[3 * j + 1] + world.rng.normal(0, std);
         o.z = s.pos[3 * j + 2] + world.rng.normal(0, std);
         o.vx = o.vy = o.vz = 0;
-        o.profileId = 255;
+        o.profileId = UNKNOWN_PROFILE;
         o.time = now;
         o.truthSlot = j;
       }

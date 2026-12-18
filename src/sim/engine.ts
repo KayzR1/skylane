@@ -83,7 +83,7 @@ export class Engine {
   private highWater = 0;
   private readonly ctx: AgentCtx;
   readonly sensors: SensorSystem;
-  private readonly perception = new Perception(128);
+  private readonly perception = new Perception();
   /** Evaluation hook for track creation/updates (set by metrics). */
   trackHook?: TrackEventHook;
 

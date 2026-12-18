@@ -55,6 +55,7 @@ export class SimClient {
   private readonly snapListeners = new Set<(s: Snapshot) => void>();
   private readonly worldListeners = new Set<(w: WorldInfo) => void>();
   private readonly metricsListeners = new Set<(frames: readonly MetricsFrame[]) => void>();
+  private readonly errorListeners = new Set<(message: string) => void>();
   private csvResolve: ((csv: string) => void) | null = null;
   /** The most recent METRICS_WINDOW metrics frames, oldest first. */
   metrics: MetricsFrame[] = [];
@@ -62,6 +63,7 @@ export class SimClient {
   constructor() {
     this.worker = new Worker(new URL('../worker/simWorker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (ev: MessageEvent<FromWorker>) => this.receive(ev.data);
+    this.worker.onerror = (ev) => this.errorListeners.forEach((fn) => fn(ev.message || 'unknown error'));
   }
 
   send(msg: ToWorker): void {
@@ -81,6 +83,12 @@ export class SimClient {
     this.worldListeners.add(fn);
     if (this.world) fn(this.world);
     return () => this.worldListeners.delete(fn);
+  }
+
+  /** The worker threw; the simulation has stopped advancing. */
+  onError(fn: (message: string) => void): () => void {
+    this.errorListeners.add(fn);
+    return () => this.errorListeners.delete(fn);
   }
 
   onMetrics(fn: (frames: readonly MetricsFrame[]) => void): () => void {

@@ -198,6 +198,6 @@ export class BehaviorTree {
 
   /** "Root > Mission > Cruise" for a node id. */
   pathOf(nodeId: number): string {
-    return this.paths[nodeId] ?? '?';
+    return this.paths[nodeId];
   }
 }
