@@ -174,7 +174,6 @@ export class AgentState {
     this.fenceIn = new Int8Array(capacity).fill(-1);
   }
 
-  /** Zero every attribute of slot i (used before respawning into it). */
   clear(i: number): void {
     this.alive[i] = 0;
     this.profileId[i] = 0;

@@ -110,7 +110,6 @@ export class Engine {
     this.setCount(cfg.count);
   }
 
-  /** Number of live agents. */
   get count(): number {
     let n = 0;
     for (let i = 0; i < this.highWater; i++) n += this.state.alive[i];
@@ -137,7 +136,6 @@ export class Engine {
     this.highWater = n;
   }
 
-  /** (Re)initialise slot i with a fresh agent drawn from the spawn mix. */
   spawn(i: number): void {
     const s = this.state;
     s.clear(i);
@@ -239,14 +237,12 @@ export class Engine {
     s.malfAt[i] = this.world.time;
   }
 
-  /** Point the shared context at agent i. */
   private bind(i: number): AgentCtx {
     this.ctx.i = i;
     this.ctx.profile = PROFILES[this.state.profileId[i]];
     return this.ctx;
   }
 
-  /** Human-readable behaviour-tree path for agent i. */
   btPath(i: number): string {
     return this.trees[this.state.profileId[i]].pathOf(this.state.btState[i]);
   }

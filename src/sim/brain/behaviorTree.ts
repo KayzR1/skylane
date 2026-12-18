@@ -190,13 +190,11 @@ export class BehaviorTree {
     return this.root.tick(ctx);
   }
 
-  /** Clear all per-agent memory (used on spawn). */
   reset(ctx: AgentCtx): void {
     this.root.reset(ctx);
     ctx.s.btState[ctx.i] = 0;
   }
 
-  /** "Root > Mission > Cruise" for a node id. */
   pathOf(nodeId: number): string {
     return this.paths[nodeId];
   }

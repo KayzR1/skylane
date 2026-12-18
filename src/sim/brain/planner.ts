@@ -129,7 +129,8 @@ export function avoidConflicts(ctx: AgentCtx): void {
     const rx = tt.x[ix] + tt.x[ix + 3] * dt - s.pos[k];
     const ry = tt.x[ix + 1] + tt.x[ix + 4] * dt - s.pos[k + 1];
     const rz = tt.x[ix + 2] + tt.x[ix + 5] * dt - z;
-    if (rz + z < cfg.sepMinAltitude - 10) continue; // traffic still on/near the ground
+    // Ignore traffic whose predicted altitude is below the en-route floor.
+    if (rz + z < cfg.sepMinAltitude - 10) continue;
     const wx = tt.x[ix + 3] - s.vel[k];
     const wy = tt.x[ix + 4] - s.vel[k + 1];
     const wz = tt.x[ix + 5] - s.vel[k + 2];
@@ -151,6 +152,7 @@ export function avoidConflicts(ctx: AgentCtx): void {
   s.desiredVel[k] *= AVOID_SLOWDOWN;
   s.desiredVel[k + 1] *= AVOID_SLOWDOWN;
   let dir = bestDz > 0 ? -1 : 1;
+  // Never descend toward the en-route floor to get out of the way.
   if (dir < 0 && z < cfg.sepMinAltitude + 20) dir = 1;
   s.desiredVel[k + 2] = dir * profile.airframe.maxClimbRate * 0.8;
   s.avoiding[i] = AVOID_HOLD_TICKS;

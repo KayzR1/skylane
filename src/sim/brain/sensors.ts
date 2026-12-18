@@ -78,13 +78,13 @@ export class SensorSystem {
     this.beaconNext[i] = now + phase;
   }
 
-  /** Neighbours of (x, y) within r, written into the shared buffer. */
+  /** Result lives in a shared buffer; it is overwritten by the next query. */
   neighbours(s: AgentState, x: number, y: number, r: number): Int32Array {
     const n = this.grid.queryRadius(s.pos, x, y, r, this.buf);
     return this.buf.subarray(0, n);
   }
 
-  /** Broadcast agent i's beacon if it is due. Call every tick. */
+  /** Every tick: beacons go out on their own schedule, not the think-step's. */
   broadcast(ctx: AgentCtx): void {
     const { s, i, profile, world } = ctx;
     const sen = profile.sensors;
@@ -121,7 +121,6 @@ export class SensorSystem {
     }
   }
 
-  /** Fill `per` with what agent i perceives now. Call on think-steps. */
   sense(ctx: AgentCtx, per: Perception): void {
     per.count = 0;
     const { s, i, profile, world } = ctx;

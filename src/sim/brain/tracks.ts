@@ -40,7 +40,6 @@ export class TrackTable {
     this.truthSlot = new Int32Array(n);
   }
 
-  /** Drop every track of agent i. */
   clearAgent(i: number): void {
     for (let k = 0; k < MAX_TRACKS; k++) this.drop(i * MAX_TRACKS + k);
   }

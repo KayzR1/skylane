@@ -7,8 +7,8 @@
  * and dispatches on these fields. Adding a new type means adding an entry here
  * (and, if it needs new logic, a brain tree) — nothing in the engine changes.
  *
- * Numbers are "real-world-ish": order-of-magnitude plausible for the class of
- * aircraft, tuned so the simulation looks and behaves sensibly.
+ * Numbers are order-of-magnitude plausible for each class of aircraft, not
+ * calibrated against specific airframes.
  */
 
 export type BrainKind = 'delivery' | 'hobbyist' | 'heli' | 'rogue';
