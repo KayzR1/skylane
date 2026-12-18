@@ -48,7 +48,7 @@ export function Controls(p: Props) {
     <div className="panel controls">
       <div className="row">
         <button className="primary" onClick={p.onPlayPause} title="Space">
-          {p.running ? '❚❚ Pause' : '▶ Play'}
+          {p.running ? 'Pause' : 'Play'}
         </button>
         <button onClick={p.onStep} disabled={p.running} title="Advance one 0.1 s tick">
           Step
@@ -178,7 +178,7 @@ export function Controls(p: Props) {
           }}
           title="Reset with a random seed"
         >
-          🎲
+          Random
         </button>
       </div>
     </div>

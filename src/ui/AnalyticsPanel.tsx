@@ -51,7 +51,7 @@ const SHORT: Partial<Record<MetricKey, string>> = {
   beaconLoss: 'Beacon loss',
 };
 
-const ALL_COLOR = '#e2e8f0';
+const ALL_COLOR = '#dde3e8';
 
 export function groupName(g: number): string {
   if (g === ALL) return 'All traffic';
@@ -170,7 +170,7 @@ function Sparkline({ title, metric, frames, groups, hover, onHover }: SparkProps
             {groups.map((g) => {
               const v = hf.v[g * NF + f];
               return Number.isNaN(v) ? null : (
-                <circle key={g} cx={x(hf.t)} cy={y(v)} r={3.5} fill={groupColor(g)} stroke="#0f172a" strokeWidth={2} />
+                <circle key={g} cx={x(hf.t)} cy={y(v)} r={3.5} fill={groupColor(g)} stroke="#10151a" strokeWidth={2} />
               );
             })}
           </>

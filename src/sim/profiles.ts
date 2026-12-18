@@ -125,7 +125,7 @@ export const PROFILES: readonly DroneProfile[] = [
     cooperative: false,
     hostile: false,
     mission: { cruiseAltMin: 150, cruiseAltMax: 300, cruiseSpeed: 60, workAlt: 0, dwellSec: 0, reserveFrac: 0.25, turnaroundSec: 900, operatingRadius: 40_000 },
-    visual: { color: [255, 70, 70] },
+    visual: { color: [240, 244, 247] },
   },
   {
     id: 'delivery',
@@ -147,7 +147,7 @@ export const PROFILES: readonly DroneProfile[] = [
     cooperative: true,
     hostile: false,
     mission: { cruiseAltMin: 60, cruiseAltMax: 120, cruiseSpeed: 22, workAlt: 15, dwellSec: 3, reserveFrac: 0.2, turnaroundSec: 60, operatingRadius: 30_000 },
-    visual: { color: [56, 189, 248] },
+    visual: { color: [76, 195, 224] },
   },
   {
     id: 'hobbyist',
@@ -169,7 +169,7 @@ export const PROFILES: readonly DroneProfile[] = [
     cooperative: false,
     hostile: false,
     mission: { cruiseAltMin: 20, cruiseAltMax: 110, cruiseSpeed: 10, workAlt: 50, dwellSec: 40, reserveFrac: 0.2, turnaroundSec: 1800, operatingRadius: 28_000 },
-    visual: { color: [250, 204, 21] },
+    visual: { color: [214, 176, 72] },
   },
   {
     id: 'rogue',
@@ -193,7 +193,7 @@ export const PROFILES: readonly DroneProfile[] = [
     hostile: true,
     // cruise band deliberately straddles the 120 m (400 ft) legal ceiling
     mission: { cruiseAltMin: 30, cruiseAltMax: 180, cruiseSpeed: 18, workAlt: 60, dwellSec: 240, reserveFrac: 0.3, turnaroundSec: 600, operatingRadius: 30_000 },
-    visual: { color: [236, 72, 153] },
+    visual: { color: [214, 93, 177] },
   },
 ];
 

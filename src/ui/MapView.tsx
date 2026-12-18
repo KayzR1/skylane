@@ -17,7 +17,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DeckGLRef } from '@deck.gl/react';
-import { Map } from 'react-map-gl/maplibre';
+import { Map, ScaleControl } from 'react-map-gl/maplibre';
 import { PROFILES } from '../sim/profiles';
 import type { FenceInfo, SelectedInfo, TrackInfo } from '../worker/protocol';
 import type { SimClient, WorldInfo } from './simClient';
@@ -120,8 +120,8 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
         id: 'geofences',
         data: world.fences,
         getPolygon: (f) => f.polygon,
-        getFillColor: [239, 68, 68, 28],
-        getLineColor: [248, 113, 113, 200],
+        getFillColor: [255, 91, 58, 28],
+        getLineColor: [255, 91, 58, 220],
         lineWidthUnits: 'pixels',
         getLineWidth: 1.5,
         stroked: true,
@@ -133,11 +133,11 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
         getPosition: (f) => centroid(f.polygon),
         getText: (f) => `NO-FLY · ${f.name}`,
         getSize: 11,
-        getColor: [254, 202, 202, 230],
-        fontFamily: 'Inter, system-ui, sans-serif',
-        fontWeight: 600,
+        getColor: [255, 91, 58, 255],
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        fontWeight: 500,
         outlineWidth: 2,
-        outlineColor: [11, 16, 32, 255],
+        outlineColor: [10, 13, 16, 255],
         fontSettings: { sdf: true },
         characterSet: 'auto',
       }),
@@ -152,8 +152,8 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
         getPosition: (d) => [d.lon, d.lat, 0],
         getRadius: 90,
         radiusMinPixels: 7,
-        getFillColor: [250, 204, 21, 40],
-        getLineColor: [250, 204, 21, 220],
+        getFillColor: [154, 166, 177, 30],
+        getLineColor: [154, 166, 177, 200],
         stroked: true,
         lineWidthMinPixels: 1.5,
       }),
@@ -163,11 +163,11 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
         getPosition: (d) => [d.lon, d.lat, 0],
         getText: (d) => `H  ${d.name}`,
         getSize: 11,
-        getColor: [253, 230, 138, 230],
+        getColor: [221, 227, 232, 230],
         getPixelOffset: [0, 16],
-        fontFamily: 'Inter, system-ui, sans-serif',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
         outlineWidth: 2,
-        outlineColor: [11, 16, 32, 255],
+        outlineColor: [10, 13, 16, 255],
         fontSettings: { sdf: true },
         characterSet: 'auto',
       }),
@@ -177,8 +177,8 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
         getPosition: (d) => [d.lon, d.lat, 0],
         getRadius: 120,
         radiusMinPixels: 6,
-        getFillColor: [255, 255, 255, 40],
-        getLineColor: [255, 255, 255, 200],
+        getFillColor: [154, 166, 177, 30],
+        getLineColor: [154, 166, 177, 200],
         stroked: true,
         lineWidthMinPixels: 1.5,
       }),
@@ -188,11 +188,11 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
         getPosition: (d) => [d.lon, d.lat, 0],
         getText: (d) => d.name,
         getSize: 12,
-        getColor: [226, 232, 240, 220],
+        getColor: [221, 227, 232, 230],
         getPixelOffset: [0, -18],
-        fontFamily: 'Inter, system-ui, sans-serif',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
         outlineWidth: 2,
-        outlineColor: [11, 16, 32, 255],
+        outlineColor: [10, 13, 16, 255],
         fontSettings: { sdf: true },
         characterSet: 'auto',
       }),
@@ -253,9 +253,9 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
       if (toggles.sensors) {
         const rings: { path: [number, number, number][]; color: [number, number, number, number] }[] = [];
         if (sel.radarRange > 0)
-          rings.push({ path: ellipse(p[0], p[1], sel.radarRange, sel.radarRange, p[2]), color: [56, 189, 248, 200] });
+          rings.push({ path: ellipse(p[0], p[1], sel.radarRange, sel.radarRange, p[2]), color: [154, 166, 177, 200] });
         if (sel.hasBeacon)
-          rings.push({ path: ellipse(p[0], p[1], sel.beaconRange, sel.beaconRange, p[2]), color: [167, 139, 250, 120] });
+          rings.push({ path: ellipse(p[0], p[1], sel.beaconRange, sel.beaconRange, p[2]), color: [154, 166, 177, 110] });
         layers.push(
           new PathLayer({
             id: 'sensor-rings',
@@ -278,7 +278,7 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
             data: tracks.filter((t) => t.truth),
             getSourcePosition: (t) => t.belief,
             getTargetPosition: (t) => t.truth!,
-            getColor: [251, 146, 60, 230],
+            getColor: [154, 166, 177, 170],
             getWidth: 1.5,
           }),
           new PathLayer<TrackInfo>({
@@ -313,7 +313,7 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
           ...coordProps,
           data: [
             { from: [p[0], p[1], 0], to: p, color: [255, 255, 255, 140] },
-            { from: p, to: sel.target, color: [56, 189, 248, 160] },
+            { from: p, to: sel.target, color: [70, 209, 155, 200] },
           ],
           getSourcePosition: (d) => d.from,
           getTargetPosition: (d) => d.to,
@@ -344,7 +344,7 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
           billboard: true,
           filled: false,
           stroked: true,
-          getLineColor: [56, 189, 248, 255],
+          getLineColor: [70, 209, 155, 255],
           lineWidthUnits: 'pixels',
           getLineWidth: 2,
         }),
@@ -367,7 +367,9 @@ export function MapView({ client, toggles, selected, onSelect, altScale, onFps }
       pickingRadius={6}
       getCursor={({ isHovering, isDragging }) => (isDragging ? 'grabbing' : isHovering ? 'pointer' : 'grab')}
     >
-      <Map mapLib={maplibregl} mapStyle={MAP_STYLE} maxPitch={80} />
+      <Map mapLib={maplibregl} mapStyle={MAP_STYLE} maxPitch={80}>
+        <ScaleControl position="bottom-left" unit="metric" />
+      </Map>
     </DeckGL>
   );
 }

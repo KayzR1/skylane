@@ -31,7 +31,7 @@ export function InspectorPanel({ info, simTime, onClose, onInject }: Props) {
   const profile = PROFILES[info.profileId];
   const [r, g, b] = profile.visual.color;
   const parts = info.btPath.split(' > ');
-  const battColor = info.batteryPct > 40 ? '#4ade80' : info.batteryPct > 20 ? '#facc15' : '#f87171';
+  const battColor = info.batteryPct > 20 ? '#dde3e8' : '#ff5b3a';
 
   return (
     <div className="panel inspector">
