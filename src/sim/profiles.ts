@@ -198,27 +198,14 @@ export const PROFILES: readonly DroneProfile[] = [
 ];
 
 /** Profile id string -> numeric index into PROFILES. */
-export const PROFILE_INDEX: Readonly<Record<string, number>> = Object.fromEntries(
-  PROFILES.map((p, i) => [p.id, i]),
-);
-
 export function profileIndex(id: string): number {
-  const idx = PROFILE_INDEX[id];
-  if (idx === undefined) throw new Error(`Unknown drone profile "${id}"`);
+  const idx = PROFILES.findIndex((p) => p.id === id);
+  if (idx < 0) throw new Error(`Unknown drone profile "${id}"`);
   return idx;
 }
 
 /** Relative spawn weights keyed by profile id. Missing ids spawn with weight 0. */
 export type SpawnMix = Partial<Record<string, number>>;
-
-/** Default share of hostile (rogue) agents in the population. */
-export const DEFAULT_HOSTILE_FRACTION = 0.05;
-
-/** Delivery traffic with a minority of rogue intruders. */
-export function makeSpawnMix(hostileFraction: number): SpawnMix {
-  const h = Math.max(0, Math.min(1, hostileFraction));
-  return { delivery: 1 - h, rogue: h };
-}
 
 /** Default mixed traffic: mostly deliveries, some hobbyists, a few medevac helicopters, rogues. */
 export const DEFAULT_SPAWN_MIX: SpawnMix = { delivery: 85, hobbyist: 8, heli: 2, rogue: 5 };

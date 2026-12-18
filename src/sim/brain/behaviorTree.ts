@@ -32,8 +32,6 @@ export const Status = {
 } as const;
 export type Status = (typeof Status)[keyof typeof Status];
 
-export const STATUS_NAME = ['SUCCESS', 'FAILURE', 'RUNNING'] as const;
-
 export abstract class BTNode {
   /** Unique id within its tree (assigned by BehaviorTree). */
   id = -1;

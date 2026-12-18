@@ -106,11 +106,6 @@ export class LocalFrame {
   }
 }
 
-/** Great-circle-free helper: planar distance in the ENU frame (fine at city scale). */
-export function dist2d(ax: number, ay: number, bx: number, by: number): number {
-  return Math.hypot(bx - ax, by - ay);
-}
-
 /** Wrap an angle to (-PI, PI]. */
 export function wrapPi(a: number): number {
   a = (a + Math.PI) % (2 * Math.PI);

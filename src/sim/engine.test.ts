@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Engine } from './engine';
-import { PROFILES, makeSpawnMix } from './profiles';
+import { PROFILES } from './profiles';
 import { Flag } from './state';
 
 const DELIVERY_ONLY = { delivery: 1 };
@@ -65,7 +65,7 @@ describe('engine', () => {
   });
 
   it('spawns roughly the requested share of hostile agents', () => {
-    const e = new Engine({ seed: 11, count: 2000, spawnMix: makeSpawnMix(0.1) });
+    const e = new Engine({ seed: 11, count: 2000, spawnMix: { delivery: 0.9, rogue: 0.1 } });
     let hostile = 0;
     for (let i = 0; i < e.slotCount; i++) if (PROFILES[e.state.profileId[i]].hostile) hostile++;
     expect(hostile).toBeGreaterThan(150);

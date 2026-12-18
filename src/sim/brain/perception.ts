@@ -52,10 +52,6 @@ export class Perception {
     }));
   }
 
-  get capacity(): number {
-    return this.obs.length;
-  }
-
   /** Next free observation slot, or null if full. Caller fills every field. */
   push(): Observation | null {
     return this.count < this.obs.length ? this.obs[this.count++] : null;

@@ -7,7 +7,6 @@ import { UNKNOWN_PROFILE } from './perception';
 export const MAX_TRACKS = 16;
 
 export class TrackTable {
-  readonly capacity: number;
   readonly active: Uint8Array;
   /** Beacon uid if the track is identified by beacon, else -1. */
   readonly sourceId: Int32Array;
@@ -28,7 +27,6 @@ export class TrackTable {
 
   constructor(agentCapacity: number) {
     const n = agentCapacity * MAX_TRACKS;
-    this.capacity = agentCapacity;
     this.active = new Uint8Array(n);
     this.sourceId = new Int32Array(n);
     this.profileId = new Uint8Array(n);
