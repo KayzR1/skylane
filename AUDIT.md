@@ -1,5 +1,7 @@
 # Skylane audit
 
+> Written before the cleanup. Several items below (stub drone types, duplicated tree code, silent fallbacks, the UI palette, the README performance table) have since been fixed; see `git log`.
+
 Baseline before any edits: `npm test` passes (10 files, 68 tests) and `tsc -b` is clean, including
 `--noUnusedLocals --noUnusedParameters`. This is a TypeScript/React/deck.gl project, not Python, so
 "try/except" below means `try/catch` and guard clauses.
