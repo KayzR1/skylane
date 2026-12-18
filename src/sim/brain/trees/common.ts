@@ -3,7 +3,7 @@
  * selection, and generic "fly to target" leaf helpers.
  */
 import { nearFence } from '../../airspace';
-import { Event, Flag, Malfunction } from '../../state';
+import { BLACKBOARD_SLOTS, Event, Flag, Malfunction } from '../../state';
 import type { AgentCtx } from '../../world';
 import { Action, type BehaviorTree, type BTNode, Condition, Selector, Sequence, Status } from '../behaviorTree';
 
@@ -18,21 +18,27 @@ export type BrainModule = {
 /** Agents park within this radius of a depot's centre, m. */
 const PAD_SPREAD = 150;
 
-export function nearestDepot(ctx: AgentCtx): number {
-  const { s, i, world } = ctx;
-  const x = s.pos[3 * i];
-  const y = s.pos[3 * i + 1];
+export const now = (ctx: AgentCtx): number => ctx.world.time;
+
+/** Index into a brain's blackboard slice for the agent in `ctx`. */
+export const bb = (ctx: AgentCtx, k: number): number => ctx.i * BLACKBOARD_SLOTS + k;
+
+/** Index of the site (depot or helipad) nearest to the agent. */
+export function nearestSite(ctx: AgentCtx, sites: readonly { x: number; y: number }[]): number {
+  const { s, i } = ctx;
   let best = 0;
   let bestD = Infinity;
-  world.depots.forEach((d, k) => {
-    const dd = (d.x - x) ** 2 + (d.y - y) ** 2;
-    if (dd < bestD) {
-      bestD = dd;
+  sites.forEach((p, k) => {
+    const d = (p.x - s.pos[3 * i]) ** 2 + (p.y - s.pos[3 * i + 1]) ** 2;
+    if (d < bestD) {
+      bestD = d;
       best = k;
     }
   });
   return best;
 }
+
+export const nearestDepot = (ctx: AgentCtx): number => nearestSite(ctx, ctx.world.depots);
 
 /** Random landing pad around depot `k`, written into `target` (z = 0); it becomes the agent's home. */
 export function setPadTarget(ctx: AgentCtx, k: number): void {
@@ -62,14 +68,22 @@ export function pickObjective(ctx: AgentCtx, minDistFromAgent = 1500): void {
 
 /** Place a cleared slot on the ground at a random depot with a full battery. */
 export function spawnAtDepot(ctx: AgentCtx): void {
-  const { s, i, world, profile } = ctx;
+  const { s, i, world } = ctx;
   const k = world.rng.int(world.depots.length);
   s.home[i] = k;
   setPadTarget(ctx, k);
-  s.pos[3 * i] = s.target[3 * i];
-  s.pos[3 * i + 1] = s.target[3 * i + 1];
-  s.pos[3 * i + 2] = 0;
-  s.setVec(s.homePos, i, s.pos[3 * i], s.pos[3 * i + 1], 0);
+  parkAt(ctx, s.target[3 * i], s.target[3 * i + 1]);
+}
+
+/**
+ * Put a cleared slot on the ground at (x, y), which becomes its home and
+ * first target, facing a random way with a full battery.
+ */
+export function parkAt(ctx: AgentCtx, x: number, y: number): void {
+  const { s, i, world, profile } = ctx;
+  s.setVec(s.homePos, i, x, y, 0);
+  s.setVec(s.pos, i, x, y, 0);
+  s.setVec(s.target, i, x, y, 0);
   s.heading[i] = world.rng.range(-Math.PI, Math.PI);
   s.battery[i] = profile.airframe.batteryWh;
   s.flags[i] = Flag.Grounded;
@@ -100,11 +114,44 @@ export function land(): Action {
       ctx.s.target[3 * ctx.i + 2] = 0;
       ctx.s.targetSpeed[ctx.i] = 1; // only small horizontal corrections
     },
+    tick: touchdown,
+  });
+}
+
+/** Wait until the airframe is within 0.2 m of the ground, then park it. */
+function touchdown(ctx: AgentCtx): Status {
+  if (ctx.s.pos[3 * ctx.i + 2] > 0.2) return Status.Running;
+  ctx.s.setVec(ctx.s.vel, ctx.i, 0, 0, 0);
+  ctx.s.pos[3 * ctx.i + 2] = 0;
+  setFlag(ctx, Flag.Grounded, true);
+  return Status.Success;
+}
+
+/** Fuel or battery below the profile's reserve while still flying outbound. */
+export function lowReserve(ctx: AgentCtx): boolean {
+  return (
+    batteryFrac(ctx) < ctx.profile.mission.reserveFrac &&
+    !hasFlag(ctx, Flag.Returning) &&
+    !hasFlag(ctx, Flag.Grounded)
+  );
+}
+
+/**
+ * Wait out the turnaround on the ground (scaled by a random factor in
+ * [lo, hi)), refill, and close the mission as completed. `onReady` runs last,
+ * so any RNG draws it makes happen after the turnaround draw.
+ */
+export function turnaround(name: string, [lo, hi]: [number, number], onReady?: (ctx: AgentCtx) => void): Action {
+  return new Action(name, {
+    enter(ctx) {
+      ctx.s.timer[ctx.i] = now(ctx) + ctx.profile.mission.turnaroundSec * ctx.world.rng.range(lo, hi);
+    },
     tick(ctx) {
-      if (ctx.s.pos[3 * ctx.i + 2] > 0.2) return Status.Running;
-      ctx.s.setVec(ctx.s.vel, ctx.i, 0, 0, 0);
-      ctx.s.pos[3 * ctx.i + 2] = 0; // settle onto the pad
-      setFlag(ctx, Flag.Grounded, true);
+      if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
+      ctx.s.battery[ctx.i] = ctx.profile.airframe.batteryWh;
+      endMission(ctx, true);
+      setFlag(ctx, Flag.Returning, false);
+      onReady?.(ctx);
       return Status.Success;
     },
   });
@@ -173,7 +220,6 @@ const FLYAWAY_SPEED = 0.7;
  * `Recover` waits on the ground, then asks the engine for a fresh airframe.
  */
 export function malfunctionBranch(goHome: (ctx: AgentCtx) => void): BTNode {
-  const now = (ctx: AgentCtx) => ctx.world.time;
   const recover = () =>
     new Action('Recover', {
       enter(ctx) {
@@ -257,13 +303,7 @@ export function malfunctionBranch(goHome: (ctx: AgentCtx) => void): BTNode {
             s.setVec(s.target, i, s.pos[3 * i], s.pos[3 * i + 1], 0);
             s.targetSpeed[i] = 1;
           },
-          tick(ctx) {
-            if (ctx.s.pos[3 * ctx.i + 2] > 0.2) return Status.Running;
-            ctx.s.setVec(ctx.s.vel, ctx.i, 0, 0, 0);
-            ctx.s.pos[3 * ctx.i + 2] = 0;
-            setFlag(ctx, Flag.Grounded, true);
-            return Status.Success;
-          },
+          tick: touchdown,
         }),
         recover(),
       ]),

@@ -22,21 +22,24 @@
  *   [0] waypoints remaining   [1] stray waypoint index (−1 = none)
  *   [2] loiter-until time (0 = flying)   [3] stray fence index (−1 = none)
  */
-import { BLACKBOARD_SLOTS, Flag } from '../../state';
+import { Flag } from '../../state';
 import type { AgentCtx } from '../../world';
 import { Action, BehaviorTree, Condition, Selector, Sequence, Status } from '../behaviorTree';
 import {
   type BrainModule,
-  batteryFrac,
   beginMission,
+  bb,
   endMission,
   extendMission,
   goHomePos,
-  hasFlag,
   horizDistToTarget,
   land,
+  lowReserve,
   malfunctionBranch,
+  now,
+  parkAt,
   setFlag,
+  turnaround,
 } from './common';
 
 const ARRIVE_TOL = 8;
@@ -54,8 +57,6 @@ const STRAY_REACH = 3500;
 /** Probability of loitering at each waypoint. */
 const LOITER_PROB = 0.35;
 
-const now = (ctx: AgentCtx) => ctx.world.time;
-const bb = (ctx: AgentCtx, k: number) => ctx.i * BLACKBOARD_SLOTS + k;
 
 /** Index of the nearest fence to home within STRAY_REACH of its edge, or −1. */
 function nearbyFence(ctx: AgentCtx): number {
@@ -116,37 +117,16 @@ function returnHome(): Action {
   });
 }
 
-function rest(): Action {
-  return new Action('Rest', {
-    enter(ctx) {
-      ctx.s.timer[ctx.i] = now(ctx) + ctx.profile.mission.turnaroundSec * ctx.world.rng.range(0.5, 1.5);
-    },
-    tick(ctx) {
-      if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
-      ctx.s.battery[ctx.i] = ctx.profile.airframe.batteryWh;
-      endMission(ctx, true);
-      setFlag(ctx, Flag.Returning, false);
-      return Status.Success;
-    },
-  });
-}
-
 function buildTree(): BehaviorTree {
   const interrupt = new Sequence('BatteryInterrupt', [
-    new Condition(
-      'LowBattery?',
-      (ctx) =>
-        batteryFrac(ctx) < ctx.profile.mission.reserveFrac &&
-        !hasFlag(ctx, Flag.Returning) &&
-        !hasFlag(ctx, Flag.Grounded),
-    ),
+    new Condition('LowBattery?', lowReserve),
     new Action('AbortSession', (ctx) => {
       endMission(ctx, false);
       return Status.Success;
     }),
     returnHome(),
     land(),
-    rest(),
+    turnaround('Rest', [0.5, 1.5]),
   ]);
 
   const session = new Sequence('Session', [
@@ -204,7 +184,7 @@ function buildTree(): BehaviorTree {
     }),
     returnHome(),
     land(),
-    rest(),
+    turnaround('Rest', [0.5, 1.5]),
   ]);
 
   return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomePos), interrupt, session]));
@@ -226,13 +206,8 @@ export const hobbyistBrain: BrainModule = {
     } else {
       [hx, hy] = world.rng.inDisc(profile.mission.operatingRadius);
     }
-    s.setVec(s.homePos, i, hx, hy, 0);
-    s.setVec(s.pos, i, hx, hy, 0);
-    s.setVec(s.target, i, hx, hy, 0);
+    parkAt(ctx, hx, hy);
     s.setVec(s.objective, i, hx, hy, profile.mission.workAlt);
-    s.heading[i] = world.rng.range(-Math.PI, Math.PI);
-    s.battery[i] = profile.airframe.batteryWh;
-    s.flags[i] = Flag.Grounded;
     s.timer[i] = world.time + world.rng.range(0, INITIAL_LAUNCH_WINDOW);
   },
 };

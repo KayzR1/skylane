@@ -26,18 +26,19 @@ import type { AgentCtx } from '../../world';
 import { Action, BehaviorTree, Condition, Selector, Sequence, Status } from '../behaviorTree';
 import {
   type BrainModule,
-  batteryFrac,
   beginMission,
   endMission,
-  hasFlag,
   horizDistToTarget,
   land,
+  lowReserve,
   malfunctionBranch,
   nearestDepot,
+  now,
   pickObjective,
   setFlag,
   setPadTarget,
   spawnAtDepot,
+  turnaround,
 } from './common';
 
 /** Horizontal arrival tolerance, m. */
@@ -51,7 +52,6 @@ const LAUNCH_INTERVAL = 3;
 /** Horizontal speed during the departure climb, as a fraction of cruise. */
 const DEPARTURE_SPEED = 0.35;
 
-const now = (ctx: AgentCtx) => ctx.world.time;
 
 function returnToDepot(): Action {
   return new Action('ReturnToDepot', {
@@ -77,40 +77,16 @@ function idealRoute(ctx: AgentCtx): number {
   return Math.hypot(ox - s.pos[3 * i], oy - s.pos[3 * i + 1]) + back;
 }
 
-function recharge(): Action {
-  return new Action('Recharge', {
-    enter(ctx) {
-      const t = ctx.profile.mission.turnaroundSec * ctx.world.rng.range(0.8, 1.2);
-      ctx.s.timer[ctx.i] = now(ctx) + t;
-    },
-    tick(ctx) {
-      if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
-      const { s, i } = ctx;
-      s.battery[i] = ctx.profile.airframe.batteryWh;
-      endMission(ctx, true);
-      setFlag(ctx, Flag.Returning, false);
-      pickObjective(ctx);
-      return Status.Success;
-    },
-  });
-}
-
 function buildTree(): BehaviorTree {
   const interrupt = new Sequence('BatteryInterrupt', [
-    new Condition(
-      'LowBattery?',
-      (ctx) =>
-        batteryFrac(ctx) < ctx.profile.mission.reserveFrac &&
-        !hasFlag(ctx, Flag.Returning) &&
-        !hasFlag(ctx, Flag.Grounded),
-    ),
+    new Condition('LowBattery?', lowReserve),
     new Action('AbortMission', (ctx) => {
       endMission(ctx, false);
       return Status.Success;
     }),
     returnToDepot(),
     land(),
-    recharge(),
+    turnaround('Recharge', [0.8, 1.2], pickObjective),
   ]);
 
   const mission = new Sequence('Mission', [
@@ -161,7 +137,7 @@ function buildTree(): BehaviorTree {
     }),
     returnToDepot(),
     land(),
-    recharge(),
+    turnaround('Recharge', [0.8, 1.2], pickObjective),
   ]);
 
   return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomeDepot), interrupt, mission]));

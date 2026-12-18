@@ -25,20 +25,23 @@
  *   [0] loiter radius (m)   [1] orbit direction (±1)
  *   [2] next ingress re-target time (s)   [3] loiter altitude (m)
  */
-import { BLACKBOARD_SLOTS, Flag } from '../../state';
+import { Flag } from '../../state';
 import type { AgentCtx } from '../../world';
 import { Action, BehaviorTree, Condition, Selector, Sequence, Status } from '../behaviorTree';
 import {
   type BrainModule,
-  batteryFrac,
   beginMission,
+  bb,
   endMission,
   goHomePos,
-  hasFlag,
   horizDistToTarget,
   land,
+  lowReserve,
   malfunctionBranch,
+  now,
+  parkAt,
   setFlag,
+  turnaround,
 } from './common';
 
 const ARRIVE_TOL = 5;
@@ -55,11 +58,9 @@ const MIN_DEPOT_CLEARANCE = 1500;
 /** Probability of choosing a depot (vs. an arbitrary point) as the objective. */
 const DEPOT_BIAS = 0.7;
 
-const now = (ctx: AgentCtx) => ctx.world.time;
-const bb = (ctx: AgentCtx, k: number) => ctx.i * BLACKBOARD_SLOTS + k;
 
 /** Choose a loiter centre reachable from the agent's launch site. */
-function pickObjective(ctx: AgentCtx): void {
+function pickLoiterCentre(ctx: AgentCtx): void {
   const { s, i, world } = ctx;
   const hx = s.homePos[3 * i];
   const hy = s.homePos[3 * i + 1];
@@ -92,38 +93,16 @@ function egress(): Action {
   });
 }
 
-function goDark(): Action {
-  return new Action('GoDark', {
-    enter(ctx) {
-      ctx.s.timer[ctx.i] = now(ctx) + ctx.profile.mission.turnaroundSec * ctx.world.rng.range(0.5, 1.5);
-    },
-    tick(ctx) {
-      if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
-      ctx.s.battery[ctx.i] = ctx.profile.airframe.batteryWh;
-      endMission(ctx, true);
-      setFlag(ctx, Flag.Returning, false);
-      pickObjective(ctx);
-      return Status.Success;
-    },
-  });
-}
-
 function buildTree(): BehaviorTree {
   const interrupt = new Sequence('BatteryInterrupt', [
-    new Condition(
-      'LowBattery?',
-      (ctx) =>
-        batteryFrac(ctx) < ctx.profile.mission.reserveFrac &&
-        !hasFlag(ctx, Flag.Returning) &&
-        !hasFlag(ctx, Flag.Grounded),
-    ),
+    new Condition('LowBattery?', lowReserve),
     new Action('AbortMission', (ctx) => {
       endMission(ctx, false);
       return Status.Success;
     }),
     egress(),
     land(),
-    goDark(),
+    turnaround('GoDark', [0.5, 1.5], pickLoiterCentre),
   ]);
 
   const incursion = new Sequence('Incursion', [
@@ -191,7 +170,7 @@ function buildTree(): BehaviorTree {
     }),
     egress(),
     land(),
-    goDark(),
+    turnaround('GoDark', [0.5, 1.5], pickLoiterCentre),
   ]);
 
   return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomePos), interrupt, incursion]));
@@ -220,14 +199,10 @@ export const rogueBrain: BrainModule = {
       hy = target.y + r * Math.sin(a);
       if (world.depots.every((d) => Math.hypot(d.x - hx, d.y - hy) > MIN_DEPOT_CLEARANCE)) break;
     }
-    s.setVec(s.homePos, i, hx, hy, 0);
-    s.setVec(s.pos, i, s.homePos[3 * i], s.homePos[3 * i + 1], 0);
-    s.setVec(s.target, i, s.homePos[3 * i], s.homePos[3 * i + 1], 0);
+    // The objective jitter is drawn before parkAt draws the heading.
     const [jx, jy] = world.rng.inDisc(300);
+    parkAt(ctx, hx, hy);
     s.setVec(s.objective, i, target.x + jx, target.y + jy, profile.mission.workAlt);
-    s.heading[i] = world.rng.range(-Math.PI, Math.PI);
-    s.battery[i] = profile.airframe.batteryWh;
-    s.flags[i] = Flag.Grounded;
     s.timer[i] = world.time + world.rng.range(0, INITIAL_LAUNCH_WINDOW);
   },
 };

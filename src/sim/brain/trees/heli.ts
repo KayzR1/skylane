@@ -17,19 +17,23 @@
  *
  * Blackboard: [0] current helipad index, [1] destination helipad index.
  */
-import { BLACKBOARD_SLOTS, Flag } from '../../state';
+import { Flag } from '../../state';
 import type { AgentCtx } from '../../world';
 import { Action, BehaviorTree, Condition, Selector, Sequence, Status } from '../behaviorTree';
 import {
   type BrainModule,
-  batteryFrac,
   beginMission,
+  bb,
   endMission,
-  hasFlag,
   horizDistToTarget,
   land,
+  lowReserve,
   malfunctionBranch,
+  nearestSite,
+  now,
+  parkAt,
   setFlag,
+  turnaround,
 } from './common';
 
 const ARRIVE_TOL = 10;
@@ -37,57 +41,21 @@ const ALT_TOL = 2;
 /** Max random delay before the first call, s. */
 const INITIAL_CALL_WINDOW = 1200;
 
-const now = (ctx: AgentCtx) => ctx.world.time;
-const bb = (ctx: AgentCtx, k: number) => ctx.i * BLACKBOARD_SLOTS + k;
 
 function padTarget(ctx: AgentCtx, k: number): void {
   const p = ctx.world.helipads[k];
   ctx.s.setVec(ctx.s.target, ctx.i, p.x, p.y, 0);
 }
 
-function nearestPad(ctx: AgentCtx): number {
-  const { s, i, world } = ctx;
-  let best = 0;
-  let bestD = Infinity;
-  world.helipads.forEach((p, k) => {
-    const d = Math.hypot(p.x - s.pos[3 * i], p.y - s.pos[3 * i + 1]);
-    if (d < bestD) {
-      bestD = d;
-      best = k;
-    }
-  });
-  return best;
-}
+const nearestPad = (ctx: AgentCtx): number => nearestSite(ctx, ctx.world.helipads);
 
 function goHomePad(ctx: AgentCtx): void {
   padTarget(ctx, nearestPad(ctx));
 }
 
-function turnaround(): Action {
-  return new Action('Turnaround', {
-    enter(ctx) {
-      ctx.s.timer[ctx.i] = now(ctx) + ctx.profile.mission.turnaroundSec * ctx.world.rng.range(0.6, 1.6);
-    },
-    tick(ctx) {
-      if (now(ctx) < ctx.s.timer[ctx.i]) return Status.Running;
-      ctx.s.battery[ctx.i] = ctx.profile.airframe.batteryWh;
-      ctx.s.blackboard[bb(ctx, 0)] = nearestPad(ctx);
-      endMission(ctx, true);
-      setFlag(ctx, Flag.Returning, false);
-      return Status.Success;
-    },
-  });
-}
-
 function buildTree(): BehaviorTree {
   const divert = new Sequence('FuelDivert', [
-    new Condition(
-      'LowFuel?',
-      (ctx) =>
-        batteryFrac(ctx) < ctx.profile.mission.reserveFrac &&
-        !hasFlag(ctx, Flag.Returning) &&
-        !hasFlag(ctx, Flag.Grounded),
-    ),
+    new Condition('LowFuel?', lowReserve),
     new Action('AbortFlight', (ctx) => {
       endMission(ctx, false);
       return Status.Success;
@@ -103,7 +71,9 @@ function buildTree(): BehaviorTree {
       tick: (ctx) => (horizDistToTarget(ctx) < ARRIVE_TOL ? Status.Success : Status.Running),
     }),
     land(),
-    turnaround(),
+    turnaround('Turnaround', [0.6, 1.6], (ctx) => {
+      ctx.s.blackboard[bb(ctx, 0)] = nearestPad(ctx);
+    }),
   ]);
 
   const medevac = new Sequence('Medevac', [
@@ -136,7 +106,9 @@ function buildTree(): BehaviorTree {
       tick: (ctx) => (horizDistToTarget(ctx) < ARRIVE_TOL ? Status.Success : Status.Running),
     }),
     land(),
-    turnaround(),
+    turnaround('Turnaround', [0.6, 1.6], (ctx) => {
+      ctx.s.blackboard[bb(ctx, 0)] = nearestPad(ctx);
+    }),
   ]);
 
   return new BehaviorTree(new Selector('Root', [malfunctionBranch(goHomePad), divert, medevac]));
@@ -145,17 +117,12 @@ function buildTree(): BehaviorTree {
 export const heliBrain: BrainModule = {
   buildTree,
   spawn(ctx) {
-    const { s, i, world, profile } = ctx;
-    const k = world.rng.int(Math.max(1, world.helipads.length));
-    const p = world.helipads[k] ?? { x: 0, y: 0 };
+    const { s, i, world } = ctx;
+    const k = world.rng.int(world.helipads.length);
+    const p = world.helipads[k];
     s.blackboard[bb(ctx, 0)] = k;
-    s.setVec(s.homePos, i, p.x, p.y, 0);
-    s.setVec(s.pos, i, p.x, p.y, 0);
-    s.setVec(s.target, i, p.x, p.y, 0);
+    parkAt(ctx, p.x, p.y);
     s.setVec(s.objective, i, p.x, p.y, 0);
-    s.heading[i] = world.rng.range(-Math.PI, Math.PI);
-    s.battery[i] = profile.airframe.batteryWh;
-    s.flags[i] = Flag.Grounded;
     s.timer[i] = world.time + world.rng.range(0, INITIAL_CALL_WINDOW);
   },
 };
