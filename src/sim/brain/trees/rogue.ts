@@ -37,12 +37,12 @@ import {
   horizDistToTarget,
   land,
   lowReserve,
-  malfunctionBranch,
   now,
   parkAt,
   setFlag,
   turnaround,
 } from './common';
+import { malfunctionBranch } from './malfunction';
 
 const ARRIVE_TOL = 5;
 const ALT_TOL = 1;

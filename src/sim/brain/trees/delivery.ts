@@ -31,7 +31,6 @@ import {
   horizDistToTarget,
   land,
   lowReserve,
-  malfunctionBranch,
   nearestDepot,
   now,
   pickObjective,
@@ -40,6 +39,7 @@ import {
   spawnAtDepot,
   turnaround,
 } from './common';
+import { malfunctionBranch } from './malfunction';
 
 /** Horizontal arrival tolerance, m. */
 const ARRIVE_TOL = 5;

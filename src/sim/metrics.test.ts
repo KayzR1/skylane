@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from './config';
 import { Engine, type SimObserver } from './engine';
-import { ALL, F, Metrics, NF, SeparationMonitor, metricsCsv } from './metrics';
+import { ALL, F, Metrics, NF, metricsCsv } from './metrics';
+import { SeparationMonitor } from './separation';
 import { SpatialHash } from './spatialHash';
 import { AgentState, Event, Flag } from './state';
 
