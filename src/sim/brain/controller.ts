@@ -6,9 +6,8 @@
  *   1. yaws the heading toward the desired direction, limited by
  *      min(maxTurnRate, maxAccel / speed) — the second term keeps turns
  *      coordinated (lateral acceleration v·ω never exceeds maxAccel);
- *   2. picks a target horizontal speed along the new heading. Hover-capable
- *      craft scale it by cos(heading error) so they slow down while turning;
- *      fixed-wing craft hold at least `minSpeed`;
+ *   2. picks a target horizontal speed along the new heading, scaled by
+ *      cos(heading error) so the aircraft slows down while turning;
  *   3. clamps the vertical rate to ±maxClimbRate and the total speed to maxSpeed;
  *   4. moves the current velocity toward that target by at most maxAccel·dt.
  *
@@ -66,7 +65,6 @@ export function controllerStep(ctx: AgentCtx, dt: number): void {
 
   // 2. Target horizontal speed along the new heading.
   let sT = desH * Math.max(0, alignment);
-  if (!grounded && af.minSpeed > 0) sT = Math.max(sT, af.minSpeed);
   sT = Math.min(sT, af.maxSpeed);
 
   // 3. Vertical rate and total speed caps.

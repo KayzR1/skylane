@@ -58,18 +58,6 @@ describe('controller', () => {
     expect(s.heading[0]).toBeCloseTo(Math.PI / 2, 3);
   });
 
-  it('keeps fixed-wing aircraft above stall speed in the air', () => {
-    const pid = PROFILES.findIndex((p) => p.airframe.kind === 'fixedwing');
-    const ctx = makeCtx(1, 1, pid);
-    const { s } = ctx;
-    s.pos[2] = 100;
-    s.battery[0] = 500;
-    s.setVec(s.vel, 0, 0, 20, 0);
-    s.setVec(s.desiredVel, 0, 0, 0, 0); // asks to hover
-    for (let k = 0; k < 300; k++) controllerStep(ctx, DT);
-    expect(Math.hypot(s.vel[0], s.vel[1])).toBeCloseTo(PROFILES[pid].airframe.minSpeed, 2);
-  });
-
   it('clamps altitude at the ground', () => {
     const ctx = makeCtx();
     const { s } = ctx;

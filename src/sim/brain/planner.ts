@@ -14,11 +14,9 @@
  *    inside `reactionHorizonSec`, slow down and climb or descend away from it.
  *    Known lower-priority traffic is expected to give way and is ignored;
  *    anonymous (radar-only) traffic is always treated as a threat.
- *
- * Priority-weighted ORCA replaces (3) in weekend 3.
  */
 import { insideFence } from '../airspace';
-import { type PlannerKind, PROFILES } from '../profiles';
+import { PROFILES } from '../profiles';
 import { Event } from '../state';
 import type { AgentCtx } from '../world';
 import { UNKNOWN_PROFILE } from './perception';
@@ -167,13 +165,8 @@ export function avoidConflicts(ctx: AgentCtx): void {
   }
 }
 
-function planWithRules(ctx: AgentCtx): void {
+export function plan(ctx: AgentCtx): void {
   planDirect(ctx);
   if (ctx.profile.cooperative) skirtGeofences(ctx);
   if (ctx.profile.personality.yieldsRightOfWay) avoidConflicts(ctx);
 }
-
-export const PLANNERS: Record<PlannerKind, (ctx: AgentCtx) => void> = {
-  direct: planWithRules,
-  orca: planWithRules, // TODO(weekend 3): priority-weighted ORCA
-};

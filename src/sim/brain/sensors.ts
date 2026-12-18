@@ -10,7 +10,7 @@
  *
  *  - Beacons (Remote ID / ADS-B-like): aircraft with `hasBeacon` broadcast
  *    {id, pos, vel, profileId} at `beaconRateHz`. Every airborne receiver
- *    (any aircraft with a beacon or mesh radio) within `config.beaconRange`
+ *    (any aircraft with a beacon) within `config.beaconRange`
  *    gets the packet unless it is lost (`config.packetLoss`); it becomes
  *    usable `config.beaconLatencySec` later. Packets wait in a small per-agent
  *    inbox until the receiver's next think-step.
@@ -36,7 +36,7 @@ export type SensorHooks = {
   beaconDelivery?: (receiver: number, lost: boolean) => void;
 };
 
-const CAN_RECEIVE = PROFILES.map((p) => p.sensors.hasBeacon || p.sensors.meshRadio);
+const CAN_RECEIVE = PROFILES.map((p) => p.sensors.hasBeacon);
 
 export class SensorSystem {
   readonly grid: SpatialHash;

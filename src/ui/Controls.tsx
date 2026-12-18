@@ -4,7 +4,7 @@
  * toggles.
  */
 import { useState } from 'react';
-import { IMPLEMENTED_BRAINS, PROFILES, type SpawnMix } from '../sim/profiles';
+import { PROFILES, type SpawnMix } from '../sim/profiles';
 import type { LiveConfig } from '../worker/protocol';
 import type { LayerToggles } from './MapView';
 
@@ -80,23 +80,21 @@ export function Controls(p: Props) {
         <summary title="Share of each aircraft type. Changing it restarts the scenario.">Traffic mix</summary>
         <div className="mix">
           {PROFILES.map((pr) => {
-            const enabled = IMPLEMENTED_BRAINS.includes(pr.brain);
             const w = mixDraft[pr.id] ?? 0;
             const [r, g, b] = pr.visual.color;
             return (
-              <label key={pr.id} className={enabled ? '' : 'disabled'} title={enabled ? pr.name : `${pr.name} (not yet implemented)`}>
+              <label key={pr.id} title={pr.name}>
                 <span>
                   <i className="dot" style={{ background: `rgb(${r},${g},${b})` }} />
                   {pr.hostile ? `${pr.shortName} (hostile)` : pr.shortName}
-                  <b>{total > 0 && enabled ? `${Math.round((100 * w) / total)}%` : '—'}</b>
+                  <b>{total > 0 ? `${Math.round((100 * w) / total)}%` : '—'}</b>
                 </span>
                 <input
                   type="range"
                   min={0}
                   max={100}
                   step={1}
-                  value={enabled ? w : 0}
-                  disabled={!enabled}
+                  value={w}
                   onChange={(e) => setMixDraft({ ...mixDraft, [pr.id]: +e.target.value })}
                   onPointerUp={() => total > 0 && p.onMix(mixDraft)}
                   onKeyUp={() => total > 0 && p.onMix(mixDraft)}

@@ -10,8 +10,7 @@
  * load is spread evenly across ticks. Everything else runs every tick.
  *
  * The engine never special-cases a drone type. All behaviour is reached via
- * the agent's profile: `BRAINS[profile.brain]`, `PLANNERS[profile.planner]`,
- * and `profile.airframe` in the controller.
+ * the agent's profile: `BRAINS[profile.brain]` and `profile.airframe` in the controller.
  */
 import { DEFAULT_CONFIG, type SimConfig } from './config';
 import { DURHAM_ORIGIN, LocalFrame } from './geo';
@@ -23,7 +22,7 @@ import { AgentState, Event, Flag, Malfunction } from './state';
 import type { AgentCtx, World } from './world';
 import type { BehaviorTree } from './brain/behaviorTree';
 import { controllerStep } from './brain/controller';
-import { PLANNERS } from './brain/planner';
+import { plan } from './brain/planner';
 import { Perception } from './brain/perception';
 import { SensorSystem } from './brain/sensors';
 import { BRAINS } from './brain/trees';
@@ -184,7 +183,7 @@ export class Engine {
       }
 
       // plan → act
-      PLANNERS[ctx.profile.planner](ctx);
+      plan(ctx);
       controllerStep(ctx, w.dt);
 
       // Airspace bookkeeping: which no-fly zone (if any) the agent is in.
